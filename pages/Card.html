@@ -329,7 +329,7 @@ var L = {
     home: '<b>آيفون (Safari):</b> اضغط زر المشاركة ⬆️ ثم "إضافة إلى الشاشة الرئيسية".<br><b>أندرويد (Chrome):</b> اضغط ⋮ ثم "إضافة إلى الشاشة الرئيسية".<br>الرابط خاص بيك، لا تشاركه مع أحد.',
     contact: 'تواصل مع موبايلي - Mobily على واتساب', community: 'انضم إلى مجتمع موبايلي - Mobily', expiring: function (n, d) { return n + ' نقطة تنتهي في ' + d; },
     nextTier: function (n, t) { return 'باقي ' + n + ' نقطة للوصول إلى مستوى ' + t; }, suspended: 'عضويتك موقوفة حالياً. تواصل مع المحل.',
-    types: { EARN: 'نقاط مشتريات', REDEEM: 'استبدال مكافأة', ADJUST_ADD: 'إضافة من الإدارة', ADJUST_SUB: 'خصم من الإدارة', REVERSAL: 'إلغاء فاتورة', REDEEM_REVERSAL: 'استرجاع نقاط', EXPIRE: 'انتهاء صلاحية' },
+    types: { EARN: 'نقاط مشتريات', REDEEM: 'استبدال مكافأة', ADJUST_ADD: 'إضافة من الإدارة', ADJUST_SUB: 'خصم من الإدارة', REVERSAL: 'إلغاء فاتورة', REDEEM_REVERSAL: 'استرجاع نقاط', EXPIRE: 'انتهاء صلاحية', RETURN: 'مرتجع (Return)' },
     void: 'ملغاة', disc: 'خصم' },
   en: { member: 'Member', points: 'points', available: 'available', earned: 'earned', used: 'redeemed', qrHint: 'Show this code to the cashier when you buy or redeem',
     rewardReady: function (n, p) { return 'You have ' + n + ' reward(s): ' + p + '% off'; }, rewardShow: 'Ask the cashier to redeem at checkout.',
@@ -341,7 +341,7 @@ var L = {
     home: '<b>iPhone (Safari):</b> tap Share ⬆️ then "Add to Home Screen".<br><b>Android (Chrome):</b> tap ⋮ then "Add to Home screen".<br>This link is private — do not share it.',
     contact: 'Chat with موبايلي - Mobily on WhatsApp', community: 'Join the موبايلي - Mobily Community', expiring: function (n, d) { return n + ' points expire on ' + d; },
     nextTier: function (n, t) { return n + ' more points to reach ' + t; }, suspended: 'Your membership is suspended. Please contact the shop.',
-    types: { EARN: 'Purchase points', REDEEM: 'Reward redeemed', ADJUST_ADD: 'Added by staff', ADJUST_SUB: 'Deducted by staff', REVERSAL: 'Invoice cancelled', REDEEM_REVERSAL: 'Points returned', EXPIRE: 'Expired' },
+    types: { EARN: 'Purchase points', REDEEM: 'Reward redeemed', ADJUST_ADD: 'Added by staff', ADJUST_SUB: 'Deducted by staff', REVERSAL: 'Invoice cancelled', REDEEM_REVERSAL: 'Points returned', EXPIRE: 'Expired', RETURN: 'Return' },
     void: 'void', disc: 'discount' }
 };
 function tx() { return L[LANG] || L.ar; }
