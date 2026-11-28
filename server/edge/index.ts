@@ -5,11 +5,12 @@
 import postgres from 'npm:postgres@3.4.5';
 import * as crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@9ff3a3eb4b27dc4286b9b79c61e812d665207365/server/bundle.js';
-import { handleShop, periodic, afterCore } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@77dd18ccb96e2273a2552076f12dccf21b9b50a6/server/shop.js';
+import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@41449e92b03c7b03832a69c42b9a22eed15e4f0e/server/bundle.js';
+import { handleShop, periodic, afterCore } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@41449e92b03c7b03832a69c42b9a22eed15e4f0e/server/shop.js';
 import { handleRequests } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@3622f5e990a5fe07c9c0752442b857a1e6e9de8f/server/requests.js';
 import { handleGeo } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@00cf9b129103d01d6d69583be7a0caa4123952d7/server/geo.js';
 import { handleRewards } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@9ff3a3eb4b27dc4286b9b79c61e812d665207365/server/rewards.js';
+import { handleReturns } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@41449e92b03c7b03832a69c42b9a22eed15e4f0e/server/returns.js';
 import { handleSaas, findTenant, subState, activeTenants } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@4a0d180b09b5911c5f7d577e60672897cea021f7/server/saas.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 60 });
@@ -100,7 +101,7 @@ async function verifyOwner(token: string) {
   return me;
 }
 
-const ADMIN_FNS = ['adminApi', 'shopAdmin', 'geoAdmin', 'requests', 'rewardsAdmin'];
+const ADMIN_FNS = ['adminApi', 'shopAdmin', 'geoAdmin', 'requests', 'rewardsAdmin', 'returnsAdmin'];
 // لما يبقى اشتراك المحل منتهي: الإدارة بتقف، وكمان أي عملية بتضيف بيانات أو نقاط.
 // القراءة للعميل (الكارت، الرصيد، الطلبات القديمة) بتفضل شغالة، وولا بيان بيتمسح.
 const PUBLIC_WRITE = ['register'];
@@ -172,6 +173,7 @@ Deno.serve(async (req: Request) => {
       }));
     }
     if (fn === 'rewards' || fn === 'rewardsAdmin') return reply(await handleRewards(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema), core }));
+    if (fn === 'returnsAdmin') return reply(await handleReturns(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema), core }));
     if (fn === 'requests') return reply(await handleRequests(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema) }));
     if (fn === 'geo' || fn === 'geoAdmin') return reply(await handleGeo(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema) }));
     const out = await core(body);
