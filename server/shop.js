@@ -1554,7 +1554,7 @@ const WIPE_SETS = {
     'delete from mobily.mc_shop_order_log', 'delete from mobily.mc_shop_orders', 'delete from mobily.mc_notification_reads', 'delete from mobily.mc_notifications',
     'update mobily.mc_shop_stock set reserved = 0, updated_at = now() where reserved <> 0'] },
   sales: { label: 'المبيعات والفواتير', sql: [
-    'delete from mobily.mc_transactions', 'delete from mobily.mc_redemptions', 'delete from mobily.mc_reward_claims',
+    'delete from mobily.mc_transactions', 'delete from mobily.mc_redemptions', 'delete from mobily.mc_reward_claims', 'delete from mobily.mc_returns',
     'update mobily.mc_customers set total_spent = 0, purchases_count = 0, last_purchase_at = null'] },
   points: { label: 'نقاط العملاء', sql: [
     'delete from mobily.mc_pointsledger', "update mobily.mc_customers set points_balance = 0, lifetime_points = 0, tier = coalesce((select tier_id from mobily.mc_tiers where active is not false order by min_lifetime_points limit 1), '')"] },
