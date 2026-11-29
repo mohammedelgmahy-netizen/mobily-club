@@ -311,7 +311,6 @@ async function quote(q, customer, p, lockPromo) {
       color: it.color, variant: it.variant, qty: it.qty, unit_price: 0, old_price: 0, line_subtotal: 0, line_discount: 0, line_total: 0, error: '',
       earn_points: pr ? pr.pts !== false : true, _ofg: pr ? pr.ofg !== false : true, _ofs: pr ? pr.ofs !== false : true, _promo: 0, _bday: 0 };
     if (!pr || pr.hidden || !pr.cat_ok) { line.error = 'المنتج ده مش متاح دلوقتي'; return line; }
-    if (pr.price_display === 'ask') { line.error = 'اسأل عن السعر الأول (Ask Price)'; return line; }
     const colors = J(pr.colors, []).map((x) => x && x.n);
     const cim = J(pr.colors, []).find((x) => x && x.n === it.color && x.im && x.im.length);
     if (cim) line.image = cim.im[0].t || cim.im[0].u;
