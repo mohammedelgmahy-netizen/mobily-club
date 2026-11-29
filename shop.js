@@ -486,11 +486,11 @@
       (p.specs && p.specs.length ? '<div class="pd-sec"><h3>المواصفات</h3><table class="pd-specs">' + p.specs.map(function (s) { return '<tr><td dir="auto">' + esc(s[0]) + '</td><td dir="auto">' + esc(s[1]) + '</td></tr>'; }).join('') + '</table></div>' : '') +
       (rel.length ? '<div class="pd-sec" style="background:transparent;border:0;padding:0"><h3>منتجات مشابهة</h3><div class="pd-rel" id="pdRel">' + rel.map(card).join('') + '</div></div>' : '') +
       '</div><div class="sh-pad"></div>' +
-      '<div class="pd-buy"><div class="in two">' + (isAsk(p) ? askBtn(p) : p.available && selAvail > 0
+      '<div class="pd-buy"><div class="in two">' + (p.available && selAvail > 0
         ? '<button type="button" class="cart-btn" id="addCart">🛒 أضف إلى السلة</button><button type="button" class="order-btn" id="buyNow">⚡ اشترِ الآن</button>'
         : '<button type="button" class="cart-btn" disabled>🛒 أضف إلى السلة</button><button type="button" class="order-btn" disabled>' + (p.available ? 'اللون ده غير متوفر' : 'غير متوفر حالياً') + '</button>') + '</div></div>';
     bindBack(); bindAsk(view);
-    if (!isAsk(p) && p.available && selAvail > 0) {
+    if (p.available && selAvail > 0) {
       document.getElementById('addCart').onclick = function () { optionSheet(p, 'cart'); };
       document.getElementById('buyNow').onclick = function () { optionSheet(p, 'buy'); };
     }
@@ -563,11 +563,11 @@
     function draw() {
       var ci = S.color ? colorImgs(p, S.color) : [], t = ci.length ? ci[0].t || ci[0].u : thumb(p);
       if (S.qty > maxQ()) S.qty = maxQ();
-      o.innerHTML = '<div class="bx"><div class="hd"><div class="t">' + (t ? img(t, '') : '📦') + '</div><div><b>' + esc(p.name) + '</b><span class="small muted">' + money(p.price) + ' للقطعة</span></div><button type="button" class="x" data-x>×</button></div>' +
+      o.innerHTML = '<div class="bx"><div class="hd"><div class="t">' + (t ? img(t, '') : '📦') + '</div><div><b>' + esc(p.name) + '</b>' + (isAsk(p) ? '' : '<span class="small muted">' + money(p.price) + ' للقطعة</span>') + '</div><button type="button" class="x" data-x>×</button></div>' +
         (colors.length ? '<h4>اختار اللون</h4><div class="ochips">' + colors.map(function (c, i) { var a = availOf(p, c.n); return '<button type="button" data-c="' + i + '"' + (S.color === c.n ? ' class="on"' : '') + (a <= 0 ? ' disabled style="opacity:.45;text-decoration:line-through"' : '') + '>' + (c.c ? '<i style="background:' + esc(c.c) + '"></i>' : '') + esc(c.n) + (a <= 0 ? ' (غير متوفر)' : '') + '</button>'; }).join('') + '</div>' : '') +
         (vars.length ? '<h4>اختار النوع</h4><div class="ochips">' + vars.map(function (v, i) { return '<button type="button" data-v="' + i + '"' + (S.variant === v ? ' class="on"' : '') + '>' + esc(v) + '</button>'; }).join('') + '</div>' : '') +
         '<h4>الكمية</h4><div class="oqty"><button type="button" data-q="-1" aria-label="أقل">−</button><span id="oQty">' + S.qty + '</span><button type="button" data-q="1" aria-label="أكتر">+</button></div>' +
-        '<div class="ototal"><span>الإجمالي</span><b id="oTot">' + money(p.price * S.qty) + '</b></div>' +
+        (isAsk(p) ? '' : '<div class="ototal"><span>الإجمالي</span><b id="oTot">' + money(p.price * S.qty) + '</b></div>') +
         '<div id="oErr"></div><button type="button" class="order-btn" id="oSend" style="width:100%">' + (mode === 'cart' ? '🛒 أضف إلى السلة' : '⚡ اشترِ الآن') + '</button></div>';
       o.querySelector('[data-x]').onclick = close;
       Array.prototype.forEach.call(o.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { S.color = colors[+b.dataset.c].n; SELC[p.id] = S.color; draw(); }; });
@@ -576,7 +576,7 @@
         b.onclick = function () {
           var n = S.qty + Number(b.dataset.q);
           if (n > maxQ()) { err('المتاح ' + maxQ() + ' بس' + (S.color ? ' من اللون ' + S.color : '')); n = maxQ(); } else o.querySelector('#oErr').innerHTML = '';
-          S.qty = Math.max(1, n); o.querySelector('#oQty').textContent = S.qty; o.querySelector('#oTot').innerHTML = money(p.price * S.qty);
+          S.qty = Math.max(1, n); o.querySelector('#oQty').textContent = S.qty; var ot = o.querySelector('#oTot'); if (ot) ot.innerHTML = money(p.price * S.qty);
         };
       });
       o.querySelector('#oSend').onclick = go;
