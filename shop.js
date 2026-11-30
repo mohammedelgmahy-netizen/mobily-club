@@ -44,6 +44,8 @@
     '.pr{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:auto}',
     '.pr b{font-family:Inter,Cairo,sans-serif;font-size:16px;font-weight:800;color:var(--brand)}',
     '.pr s{color:var(--muted);font-size:12.5px;font-family:Inter,Cairo,sans-serif}',
+    '.por{font-family:Inter,Cairo,sans-serif;font-weight:800;color:#25D366;white-space:nowrap}',
+    '.order-btn .por{color:inherit}',
     '.askp{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:8px 12px;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;color:#fff;background:#25D366;font-family:Inter,Cairo,sans-serif}',
     '.pd-price .askp{font-size:16px;padding:11px 18px}',
     '.pd-buy .askp{flex:1;font-size:17px;padding:14px 16px;border-radius:14px}',
@@ -195,7 +197,8 @@
   // إعدادات المحل: من الكارت، أو من بيانات الصفحة لو الصفحة اتفتحت من غير كارت (رابط منتج)
   function sett() { try { return (window.D && D.settings) || (window.__MC_BOOT__ && __MC_BOOT__.settings) || {}; } catch (e) { return {}; } }
   function cur() { return sett().currency || 'ج.م'; }
-  function money(n) { return Number(n || 0).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 }) + ' ' + esc(cur()); }
+  // مبلغ مخفي (منتج Ask Price) بييجي من السيرفر null
+  function money(n) { if (n === null || n === undefined) return '<span class="por">Price on Request</span>'; return Number(n || 0).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 }) + ' ' + esc(cur()); }
   // Ask Price: السعر مخفي، والزر بيفتح واتساب المحل برسالة فيها اسم المنتج
   function isAsk(p) { return p && p.price_display === 'ask'; }
   function askBtn(p) { return '<button type="button" class="askp" data-ask="' + esc(p.id) + '">💬 Ask Price</button>'; }
@@ -788,7 +791,7 @@
         o.querySelector('#oOk').onclick = function () { o.remove(); };
         o.querySelector('#oShop').onclick = function () { o.remove(); nav('#shop'); };
       }).catch(function (e) {
-        btn.disabled = false; btn.textContent = 'تأكيد الطلب · ' + money(Q.total);
+        btn.disabled = false; btn.innerHTML = 'تأكيد الطلب · ' + money(Q.total);
         errBox.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
         if (/اتغيرت|مش متاح|غير متوفر|المتاح|اختار|مبقاش|الكود|كود|التوصيل/.test(e.message)) {
           if (/الكود|كود/.test(e.message)) PROMO = '';

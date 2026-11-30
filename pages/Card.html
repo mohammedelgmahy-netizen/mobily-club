@@ -421,7 +421,7 @@ function render() {
       (e.invoice_no ? ' · ' + x.invoice + ' ' + esc(e.invoice_no) : '') + '</small></div><div class="' + (e.points >= 0 ? 'pos' : 'neg') + '">' + (e.points > 0 ? '+' : '') + e.points + '</div></div>';
   }).join('') : '<div class="empty">' + x.noHist + '</div>';
   $('#histPurchases').innerHTML = D.transactions.length ? D.transactions.map(function (t) {
-    return '<div class="it"><div class="l"><div>' + fmtNum(t.net, LANG) + ' ' + esc(S.currency) + (t.status === 'void' ? ' <span class="badge red">' + x.void + '</span>' : '') +
+    return '<div class="it"><div class="l"><div>' + (t.net === null || t.net === undefined ? 'Price on Request' : fmtNum(t.net, LANG) + ' ' + esc(S.currency)) + (t.status === 'void' ? ' <span class="badge red">' + x.void + '</span>' : '') +
       (t.discount > 0 ? ' <span class="badge gold">' + x.disc + ' ' + fmtNum(t.discount, LANG) + '</span>' : '') + '</div><small>' +
       esc(fmtDate(t.date, LANG, true)) + ' · ' + x.invoice + ' ' + esc(t.invoice_no) + (t.category ? ' · ' + esc(t.category) : '') + '</small></div><div class="pos">+' + t.points + '</div></div>';
   }).join('') : '<div class="empty">' + x.noHist + '</div>';
@@ -571,7 +571,7 @@ function alertBox(m) { $('#waMsg').textContent = m; }
   window.addEventListener('appinstalled', function(){ b.remove(); });
 })();
 </script>
-<script src="shop.js?v=328fbba53e"></script>
+<script src="shop.js?v=0a454b71b4"></script>
 <script src="geo.js?v=5ad9b6c532"></script>
 </body>
 </html>
