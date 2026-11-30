@@ -309,7 +309,7 @@ async function quote(q, customer, p, lockPromo) {
     const pr = byId.get(it.product_id);
     const line = { product_id: it.product_id, name: pr ? pr.name : '', code: pr ? pr.code || '' : '', image: pr ? pr.image : '', category_id: pr ? pr.category_id : null,
       color: it.color, variant: it.variant, qty: it.qty, unit_price: 0, old_price: 0, line_subtotal: 0, line_discount: 0, line_total: 0, error: '',
-      earn_points: pr ? pr.pts !== false : true, _ofg: pr ? pr.ofg !== false : true, _ofs: pr ? pr.ofs !== false : true, _promo: 0, _bday: 0 };
+      earn_points: pr ? pr.pts !== false : true, ask: !!pr && pr.price_display === 'ask', _ofg: pr ? pr.ofg !== false : true, _ofs: pr ? pr.ofs !== false : true, _promo: 0, _bday: 0 };
     if (!pr || pr.hidden || !pr.cat_ok) { line.error = 'المنتج ده مش متاح دلوقتي'; return line; }
     const colors = J(pr.colors, []).map((x) => x && x.n);
     const cim = J(pr.colors, []).find((x) => x && x.n === it.color && x.im && x.im.length);
@@ -436,7 +436,7 @@ async function checkout(sql, c, p) {
     }
     const items = qt.lines.map((l) => ({ product_id: l.product_id, name: l.name, code: l.code, color: l.color, variant: l.variant, qty: l.qty,
       unit_price: l.unit_price, old_price: l.old_price, line_subtotal: l.line_subtotal, line_discount: l.line_discount, line_total: l.line_total,
-      earn_points: l.earn_points, offer_discount: l.offer_discount }));
+      earn_points: l.earn_points, offer_discount: l.offer_discount, ask: !!l.ask }));
     const first = items[0];
     const qtySum = items.reduce((s, i) => s + i.qty, 0);
     const title = first.name + (items.length > 1 ? ' + ' + (items.length - 1) + ' منتج تاني' : '');
@@ -471,7 +471,7 @@ async function checkout(sql, c, p) {
     const total = money2(qt.total);
     await notify(tx, { audience: 'admin', kind: 'new_order', ref_key: 'order:' + o.id, link: 'order/' + o.id,
       title: '🛒 طلب جديد #' + o.order_no, body: c.name + ' · ' + total + ' ج.م · ' + (delivery === 'delivery' ? 'توصيل' : 'استلام من الفرع' + (branch ? ' (' + branch.name + ')' : '')) });
-    return { id: o.id, order_no: Number(o.order_no), total, customer: c.name, delivery };
+    return { id: o.id, order_no: Number(o.order_no), total, customer: c.name, delivery, price_hidden: items.some((i) => i.ask) };
   });
 }
 
@@ -608,6 +608,7 @@ function publicOrder(o, imgs) {
     product_id: i.product_id, name: i.name, code: i.code || '', color: i.color || '', variant: i.variant || '', qty: Number(i.qty),
     unit_price: Number(i.unit_price), old_price: Number(i.old_price || 0), line_subtotal: Number(i.line_subtotal || 0),
     line_discount: Number(i.line_discount || 0), line_total: Number(i.line_total || 0), earn_points: i.earn_points !== false,
+    ask: i.ask === true ? true : i.ask === false ? false : undefined,
     image: (imgs && (imgs.get(i.product_id + '|' + (i.color || '')) || imgs.get(i.product_id))) || '',
   }));
   return {
@@ -624,11 +625,35 @@ function publicOrder(o, imgs) {
   };
 }
 
+/* ---------------- Ask Price: السعر مايوصلش للعميل في أي مرحلة ----------------
+ * السعر الحقيقي بيتحسب ويتسجل في الطلب عادي (للمخزون والفاتورة والإدارة)، بس أي رد رايح للعميل
+ * بيتشال منه سعر منتجات Ask Price، ولو الطلب فيه منتج منهم بتتشال كمان الإجماليات والخصومات اللي ممكن تكشفه. */
+const LINE_MONEY = ['unit_price', 'old_price', 'line_subtotal', 'line_discount', 'line_total', 'offer_discount'];
+const ORDER_MONEY = ['unit_price', 'total', 'subtotal', 'product_discount', 'items_total', 'promo_discount', 'birthday_discount', 'points_amount'];
+function maskMoney(o, lines) {
+  let hidden = false;
+  (lines || []).forEach((l) => { if (l && l.ask) { hidden = true; LINE_MONEY.forEach((k) => { if (k in l) l[k] = null; }); } });
+  if (hidden) {
+    ORDER_MONEY.forEach((k) => { if (k in o) o[k] = null; });
+    if (o.promo && typeof o.promo === 'object' && 'discount' in o.promo) o.promo.discount = null;
+    if (o.birthday && typeof o.birthday === 'object' && 'discount' in o.birthday) o.birthday.discount = null;
+  }
+  o.price_hidden = hidden;
+  return o;
+}
+// طلب فيه منتج Ask Price (الطلبات القديمة اللي ملهاش العلامة: حسب إعداد المنتج دلوقتي)
+const HIDDEN_ORDER_SQL = (a) => `exists (select 1 from jsonb_array_elements(case when jsonb_typeof(${a}.items) = 'array' then ${a}.items else '[]'::jsonb end) i
+  where (i->>'ask') = 'true' or ((i->>'ask') is null and exists (select 1 from mobily.mc_shop_products pp where pp.id::text = i->>'product_id' and pp.price_display = 'ask')))`;
+
 async function customerShop(sql, ctx, action, p) {
   const c = await customerByToken(sql, p.token);
   if (action === 'myOrders') {
-    const rows = await sql.unsafe(`select ${ORDER_COLS} from mobily.mc_shop_orders o where o.customer_id = $1 order by o.created_at desc limit 200`, [c.customer_id]);
-    return withImages(sql, rows);
+    const rows = await sql.unsafe(`select ${ORDER_COLS}, ${HIDDEN_ORDER_SQL('o')} as hidden_price from mobily.mc_shop_orders o where o.customer_id = $1 order by o.created_at desc limit 200`, [c.customer_id]);
+    const out = await withImages(sql, rows);
+    return out.map((x, i) => {
+      if (rows[i].hidden_price) x.items.forEach((l) => { if (l.ask === undefined || l.ask === null) l.ask = true; }); // طلب قديم: نخفي كل أسعاره
+      return maskMoney(x, x.items);
+    });
   }
   if (action === 'summary') {
     // لوحة العميل: طلبات الأونلاين + فواتير المحل مع بعض. الطلب الأونلاين اللي اتعملت له فاتورة بيتحسب مرة واحدة بس (كطلب أونلاين).
@@ -636,12 +661,13 @@ async function customerShop(sql, ctx, action, p) {
         count(*) filter (where status in ('pending','approved','preparing','ready','shipped'))::int active,
         count(*) filter (where status = 'completed')::int completed,
         count(*) filter (where status in ('cancelled','rejected'))::int cancelled,
-        coalesce(sum(total - shipping) filter (where status = 'completed' and invoice_status <> 'done'), 0) value_no_invoice
+        coalesce(sum(total - shipping) filter (where status = 'completed' and invoice_status <> 'done' and not ${HIDDEN_ORDER_SQL('mobily.mc_shop_orders')}), 0) value_no_invoice
       from mobily.mc_shop_orders where customer_id = $1`, [c.customer_id]);
     const store = await sql.unsafe(`select t.txn_id, t.invoice_no, t.net_amount, t.created_at from mobily.mc_transactions t
       where t.customer_id = $1 and t.status <> 'void' and t.shop_order_id is null
         and not exists (select 1 from mobily.mc_shop_orders o where o.invoice_txn_id = t.txn_id) order by t.created_at desc`, [c.customer_id]);
-    const [v] = await sql.unsafe("select coalesce(sum(net_amount), 0) v from mobily.mc_transactions where customer_id = $1 and status <> 'void'", [c.customer_id]);
+    const [v] = await sql.unsafe(`select coalesce(sum(net_amount), 0) v from mobily.mc_transactions t where t.customer_id = $1 and t.status <> 'void'
+      and not exists (select 1 from mobily.mc_shop_orders o where o.invoice_txn_id = t.txn_id and ${HIDDEN_ORDER_SQL('o')})`, [c.customer_id]);
     return {
       total: o.total + store.length, active: o.active, completed: o.completed + store.length, cancelled: o.cancelled,
       online: o.total, store: store.length, value: money2(Number(v.v) + Number(o.value_no_invoice)),
@@ -650,7 +676,7 @@ async function customerShop(sql, ctx, action, p) {
   }
   if (action === 'notifications') return notifList(sql, 'customer', c.customer_id, 'c:' + c.customer_id, '-infinity', 50);
   if (action === 'readNotifications') { await markRead(sql, 'customer', c.customer_id, 'c:' + c.customer_id, '-infinity', p.ids === 'all' ? 'all' : p.ids); return { done: true }; }
-  if (action === 'quote') { const q0 = await quote(sql, c, p, false); delete q0._bday; return q0; }
+  if (action === 'quote') { const q0 = await quote(sql, c, p, false); delete q0._bday; return maskMoney(q0, q0.lines); }
   if (action === 'birthday') { // العرض للعميل المستحق بس (للشريط والـ Badge في تصفح المنتجات)
     const bo = await bdayOffer(sql, c);
     return bo ? { name: bo.name, text: bo.text, type: bo.type, value: bo.value, max: bo.max, end: bo.end, product_ids: bo.product_ids, category_ids: bo.category_ids, customer: c.name } : null;
@@ -665,7 +691,7 @@ async function customerShop(sql, ctx, action, p) {
   if (action === 'checkout' || action === 'order') {
     const r = await checkout(sql, c, action === 'order' // النسخة القديمة من الصفحة (منتج واحد)
       ? { items: [{ product_id: p.product_id, color: p.color, variant: p.variant, qty: p.qty }], notes: p.notes, method: 'buy_now' } : p);
-    return { id: r.id, order_no: r.order_no, total: r.total };
+    return { id: r.id, order_no: r.order_no, total: r.price_hidden ? null : r.total };
   }
   if (action === 'cancelOrder') {
     if (!UUID.test(T(p.id))) throw new Error('الطلب غير موجود');
@@ -874,6 +900,18 @@ export async function periodic(sql) {
 export async function afterCore(body, out, sql) {
   const fn = body && body.fn, args = (body && body.args) || [];
   const res = out && out.result;
+  // كارت العميل (مشترياتي): فاتورة طلب فيه منتج Ask Price تظهر من غير مبالغ
+  const card = res && (fn === 'page' ? res.boot && res.boot.card : fn === 'publicApi' && args[0] === 'card' && res.ok ? res.data : null);
+  if (card && (Array.isArray(card.transactions) || Array.isArray(card.ledger))) {
+    try {
+      card.transactions = card.transactions || [];
+      const nos = card.transactions.concat(card.ledger || []).map((t) => String(t.invoice_no || '')).filter(Boolean);
+      const hid = nos.length ? await sql.unsafe(`select o.invoice_no from mobily.mc_shop_orders o where o.invoice_no = any($1::text[]) and ${HIDDEN_ORDER_SQL('o')}`, [nos]) : [];
+      const set = new Set(hid.map((r) => r.invoice_no));
+      card.transactions.forEach((t) => { if (set.has(String(t.invoice_no || ''))) { t.amount = null; t.discount = null; t.net = null; t.price_hidden = true; } });
+      (card.ledger || []).forEach((e) => { if (set.has(String(e.invoice_no || ''))) e.reason = ''; }); // سبب الحركة فيه مبلغ الفاتورة
+    } catch (e) { console.error(e); }
+  }
   if (!res || !res.ok) return;
   if ((fn === 'publicApi' && args[0] === 'register') || (fn === 'adminApi' && args[1] === 'createCustomer')) {
     try { await welcomeSweep(sql); } catch (e) { console.error(e); }
