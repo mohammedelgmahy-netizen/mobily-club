@@ -138,7 +138,7 @@
         }).join('') + '</div>';
       };
       var tops = (c.top_active || []).slice(0, 5);
-      v.innerHTML = '<div class="db-head"><h1>📊 لوحة المؤشرات</h1>' + (isOwner() ? '<div class="acts"><button class="btn sm" type="button" id="dbEx">📗 Export Data to Excel</button><button class="btn ghost sm" type="button" id="dbBk">🛡️ Backup & Restore</button></div>' : '') + '</div>' +
+      v.innerHTML = '<div class="db-head"><h1>📊 لوحة المؤشرات</h1>' + (can('data_export') || can(['backup', 'data_wipe']) ? '<div class="acts">' + (can('data_export') ? '<button class="btn sm" type="button" id="dbEx">📗 Export Data to Excel</button>' : '') + (can(['backup', 'data_wipe']) ? '<button class="btn ghost sm" type="button" id="dbBk">🛡️ Backup & Restore</button>' : '') + '</div>' : '') + '</div>' +
         '<div class="db-sec"><h2>💰 Sales Overview – المبيعات</h2><small>الشهر ده من ' + esc(fmtDate(s.month_start + 'T12:00:00', 'ar')) + '</small></div>' +
         '<div class="db-k five">' +
           card('hero', 'مبيعات النهارده', money(S.today), fmtNum(S.today_count) + ' فاتورة', rep({ range: 'today', label: 'مبيعات النهارده' })) +
@@ -235,7 +235,7 @@
         '<div><small>إجمالي الخصومات</small><b>' + money(sum.disc) + '</b></div><div class="net"><small>صافي المبيعات</small><b>' + money(sum.net) + '</b></div></div>';
       var box = $('#riBox');
       box.innerHTML = '<div class="card"><div class="toolbar" style="margin-bottom:6px"><span class="small muted" style="flex:1">عدد السطور: ' + fmtNum(list.length) + (list.length !== rows.length ? ' من ' + fmtNum(rows.length) : '') + '</span>' +
-        (isOwner() ? '<button class="btn ghost sm" id="riXl" type="button">📗 تنزيل Excel</button>' : '') + '</div>' +
+        (can('reports_export') ? '<button class="btn ghost sm" id="riXl" type="button">📗 تنزيل Excel</button>' : '') + '</div>' +
         (list.length ? '<div class="tblwrap"><table class="tbl"><tr>' + RI_COLS.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '</tr>' +
           list.slice(0, 1500).map(function (x) {
             return '<tr' + (x.customer_id ? ' class="click" data-cid="' + esc(x.customer_id) + '"' : '') + '><td class="code">' + esc(x.invoice_no) + '</td><td>' + d(x.created_at, 1) + '</td><td>' + esc(x.customer_name || '—') + '</td><td class="code">' + esc(x.item_code || '—') + '</td>' +
@@ -279,7 +279,7 @@
     ['branches', 'Branches', 'الفروع'], ['employees', 'Employees', 'الموظفين'], ['tiers', 'Tiers', 'مستويات العملاء']
   ];
   window.viewExport = function (v) {
-    if (!isOwner()) { v.innerHTML = '<div class="err">تصدير البيانات لصاحب المحل بس</div>'; return; }
+    if (!can('data_export')) { v.innerHTML = '<div class="err">ليس لديك صلاحية: تصدير بيانات النظام</div>'; return; }
     var f = { range: 'all', from: '', to: '' };
     v.innerHTML = '<div class="card"><h2>📗 Export Data to Excel</h2><p class="small muted" style="margin-top:-4px">اختار تقرير معين أو كل بيانات النظام. كل نوع بيانات بيتحط في Sheet لوحده، بفلاتر جاهزة. التصدير مش بيغيّر أي حاجة في البيانات. ملف Excel مش بديل عن النسخة الاحتياطية الكاملة.</p>' +
       '<div class="toolbar" style="margin:6px 0 0"><button class="btn ghost sm" type="button" id="exAll">✔️ اختار الكل</button><button class="btn ghost sm" type="button" id="exNone">مسح الاختيار</button></div>' +
@@ -315,7 +315,7 @@
     ['points', 'نقاط العملاء', 'حركة النقاط والأرصدة ترجع صفر'], ['customers', 'العملاء', 'العملاء ونقاطهم وأعياد ميلادهم وواتساب'], ['activity', 'سجل العمليات', '']
   ];
   window.viewBackup = function (v) {
-    if (!isOwner()) { v.innerHTML = '<div class="err">النسخ الاحتياطي لصاحب المحل بس</div>'; return; }
+    if (!can(['backup', 'data_wipe'])) { v.innerHTML = '<div class="err">ليس لديك صلاحية: النسخ الاحتياطي والاسترجاع</div>'; return; }
     v.innerHTML = '<div class="card"><h2>🛡️ Backup & Restore</h2><p class="small muted" style="margin-top:-4px">نسخة كاملة من كل بيانات النظام: العملاء، المنتجات والأقسام، الطلبات، الفواتير، النقاط، العروض وأكواد الخصم، الإعدادات، والموظفين. اعمل نسخة قبل أي تحديث كبير.</p>' +
       '<div class="bk-info" id="bkInfo"><div><small>آخر Backup</small><b>…</b></div><div><small>حجمها</small><b>…</b></div></div>' +
       '<label>ملاحظة (اختياري)</label><input id="bkNote" maxlength="200" placeholder="مثلاً: قبل تحديث النظام">' +
@@ -399,6 +399,9 @@
         toast('تم المسح ✓'); info();
       }).catch(function (e) { toast(e.message, true); }).then(function () { busy(b, false); wpCheck(); });
     };
-    info();
+    // كروت النسخ الاحتياطي بصلاحيتها، وكارت المسح بصلاحية «حذف البيانات التشغيلية»
+    var cards = Array.prototype.filter.call(v.children, function (x) { return x.classList.contains('card'); });
+    cards.forEach(function (c, i) { if (i < 3 ? !can('backup') : !can('data_wipe')) c.classList.add('hidden'); });
+    if (can('backup')) info();
   };
 })();

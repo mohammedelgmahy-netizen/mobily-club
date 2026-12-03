@@ -164,6 +164,8 @@
           toast(e && e.code === 1 ? 'لازم تسمح بالموقع للمتصفح' : 'تعذر تحديد الموقع، جرب تاني', true); busy(b, false);
         }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
       };
+      // من غير «تعديل إعدادات النظام» الصفحة للعرض بس
+      if (typeof can === 'function' && !can('settings_edit')) { Array.prototype.forEach.call(v.querySelectorAll('input, select, textarea, button'), function (x) { x.disabled = true; }); $('#gSave').classList.add('hidden'); return; }
       $('#gSave').onclick = function () {
         var b = this; busy(b, true);
         geoApi('save', { enabled: $('#gEn').checked, lat: $('#gLat').value.trim(), lng: $('#gLng').value.trim(), radius_m: $('#gRad').value, title: $('#gTitle').value, body: $('#gBody').value })

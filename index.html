@@ -38,7 +38,7 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
       : 'تعذر الاتصال بالسيرفر';
     document.getElementById('m').innerHTML = msg + ' ثم <a href="" style="color:#22D3EE">أعد المحاولة</a>';
   }
-  var V = {"Register":"e400e18d9d","Card":"5db692795c","Unsub":"175c40fd01","Message":"ddd64acd3c","Admin":"31cf93a33b","Signup":"f361907e9c","Shops":"355e17c0c6"};
+  var V = {"Register":"e400e18d9d","Card":"0e411d4d9c","Unsub":"175c40fd01","Message":"ddd64acd3c","Admin":"a2f59ac829","Signup":"f361907e9c","Shops":"355e17c0c6"};
   var getPage = function(n){ return fetch(base.replace(/[^/]*$/, '') + 'pages/' + n + '.html?v=' + V[n]).then(function(r){ if (!r.ok) throw new Error('page'); return r.text(); }); };
   var guess = params.p === 'admin' ? 'Admin' : params.p === 'unsub' ? 'Unsub' : params.t ? 'Card' : 'Register';
   var early = getPage(guess); early.catch(function(){});

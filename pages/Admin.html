@@ -255,6 +255,10 @@ h2 .kpi-arrow{position:static;font-size:16px}
 .quote .r.big{font-size:17px;font-weight:800;border-top:1px solid #E2E8F0;margin-top:6px;padding-top:8px}
 .perm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 12px}
 .perm-grid .check{margin:6px 0}
+.pm-tools{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.pm-group{border:1px solid #E2E8F0;border-radius:14px;padding:8px 12px;margin-top:8px}
+.pm-group .pm-head{margin:4px 0;border-bottom:1px solid #EEF1F6;padding-bottom:6px}
+.perm-grid .check input:disabled+span{opacity:.5}
 .setgroup h3{margin-top:18px;color:var(--brand)}
 .setrow{display:grid;grid-template-columns:1fr;gap:4px;padding:10px 0;border-bottom:1px solid #EEF1F6}
 @media(min-width:760px){.setrow{grid-template-columns:320px 1fr}}
@@ -435,7 +439,18 @@ function call(action, payload, isWrite) {
     throw e;
   });
 }
-function can(p) { return PERMS.indexOf(p) >= 0; }
+// الصلاحيات التفصيلية بتيجي من السيرفر (me.user.fine). الشاشات والأزرار بتظهر حسبها، والسيرفر بيرفض أي حاجة مش مسموحة حتى لو اتطلبت مباشرة
+var OLD_FINE = { dashboard: ['dashboard', 'reports_sales', 'reports_products', 'reports_employees'], sales: ['invoices_create', 'invoices_view'], customers_view: ['customers_view', 'reports_customers'],
+  customers_manage: ['customers_add', 'customers_edit', 'customers_card'], points_adjust: ['points_add', 'points_deduct'], void: ['invoices_void'], offers_manage: ['offers_view', 'offers_add', 'offers_edit', 'offers_toggle', 'offers_discount'],
+  whatsapp: ['customers_notify'], settings: ['settings_view', 'settings_edit', 'products_view', 'products_add', 'products_edit', 'products_delete', 'products_code_new', 'products_code_edit', 'products_price', 'products_stock', 'products_categories',
+    'orders_view', 'orders_edit', 'orders_cancel', 'orders_status', 'offers_view', 'offers_add', 'offers_edit', 'offers_toggle', 'offers_discount'], users_manage: ['users_manage', 'perms_manage'], audit: ['audit'] };
+function finePerms(u) {
+  if (u.fine) return u.fine;
+  var out = u.role === 'owner' ? ['backup', 'data_export', 'data_wipe', 'reports_export'] : [];
+  (u.permissions || []).forEach(function (k) { (OLD_FINE[k] || []).forEach(function (f) { if (out.indexOf(f) < 0) out.push(f); }); });
+  return out;
+}
+function can(p) { if (Array.isArray(p)) return p.some(can); return PERMS.indexOf(p) >= 0; }
 function toast(msg, bad) {
   var el = document.createElement('div'); el.className = 'toast' + (bad ? ' bad' : ''); el.textContent = msg;
   $('#toastRoot').innerHTML = ''; $('#toastRoot').appendChild(el);
@@ -480,25 +495,25 @@ $('#pwLink').onclick = function (e) { e.preventDefault(); $('#appView').classLis
 function boot() {
   if (!SESSION) return showLogin();
   call('me').then(function (r) {
-    ME = r.user; PERMS = ME.permissions; META = r.meta; PS = r.settings;
+    ME = r.user; PERMS = finePerms(ME); META = r.meta; PS = r.settings;
     $('#loginView').classList.add('hidden');
     if (ME.must_change_password) { $('#appView').classList.add('hidden'); $('#pwView').classList.remove('hidden'); return; }
     $('#pwView').classList.add('hidden'); $('#appView').classList.remove('hidden');
     $('#topLogo').innerHTML = logoHtml(PS);
     $('#whoName').textContent = ME.display_name + ' (' + ME.username + ')';
     buildNav();
-    go(can(CUR) || CUR === 'qr' || ((CUR === 'export' || CUR === 'backup') && ME.role === 'owner') ? CUR : (can('dashboard') ? 'dashboard' : 'sales'));
+    var curP = PAGES.filter(function (q) { return q[0] === CUR; })[0], firstP = PAGES.filter(pageOk)[0];
+    go(curP && pageOk(curP) ? CUR : can('dashboard') ? 'dashboard' : firstP ? firstP[0] : 'qr');
   }).catch(function (e) { showLogin(e.message); });
 }
 
 var PAGES = [
-  ['dashboard', 'لوحة المؤشرات', 'dashboard', '📊', '#0891B2'], ['reports', 'التقارير', 'dashboard', '📈', '#2563EB'], ['sales', 'تسجيل بيع / استبدال', 'sales', '🧾', '#16A34A'], ['returns', 'المرتجعات', 'void', '↩️', '#DC2626'], ['customers', 'العملاء', 'customers_view', '👥', '#2563EB'],
-  ['offers', 'العروض', 'offers_manage', '🎁', '#DB2777'], ['products', 'المنتجات', 'settings', '🛍️', '#EA580C'], ['shoporders', 'طلبات المنتجات', 'settings', '📦', '#0D9488'], ['promos', 'أكواد الخصم', 'settings', '🏷️', '#7C3AED'], ['whatsapp', 'واتساب', 'whatsapp', '💬', '#059669'], ['birthdays', 'أعياد الميلاد', 'whatsapp', '🎂', '#E11D48'], ['ledger', 'سجل النقاط', 'customers_view', '⭐', '#D97706'], ['rewardcat', 'كتالوج المكافآت', 'offers_manage', '🏅', '#B45309'], ['rewards', 'سجل المكافآت', 'settings', '🎁', '#B45309'],
-  ['settings', 'الإعدادات', 'settings', '⚙️', '#475569'], ['users', 'الموظفون', 'users_manage', '🧑‍💼', '#7C3AED'], ['activity', 'سجل العمليات', 'audit', '📋', '#0F766E'], ['requests', 'طلبات تعديل', 'settings', '📝', '#0284C7'], ['geo', 'تذكير القرب', 'settings', '📍', '#DC2626'], ['export', 'Export Data to Excel', null, '📗', '#16A34A'], ['backup', 'Backup & Restore', null, '🛡️', '#0F766E'], ['qr', 'QR المحل', null, '🔳', '#0B1222']
+  ['dashboard', 'لوحة المؤشرات', 'dashboard', '📊', '#0891B2'], ['reports', 'التقارير', ['reports_sales', 'reports_products', 'reports_customers', 'reports_employees'], '📈', '#2563EB'], ['sales', 'تسجيل بيع / استبدال', ['invoices_create', 'invoices_view'], '🧾', '#16A34A'], ['returns', 'المرتجعات', 'invoices_void', '↩️', '#DC2626'], ['customers', 'العملاء', 'customers_view', '👥', '#2563EB'],
+  ['offers', 'العروض', 'offers_view', '🎁', '#DB2777'], ['products', 'المنتجات', 'products_view', '🛍️', '#EA580C'], ['shoporders', 'طلبات المنتجات', 'orders_view', '📦', '#0D9488'], ['promos', 'أكواد الخصم', 'offers_view', '🏷️', '#7C3AED'], ['whatsapp', 'واتساب', 'customers_notify', '💬', '#059669'], ['birthdays', 'أعياد الميلاد', 'customers_notify', '🎂', '#E11D48'], ['ledger', 'سجل النقاط', 'customers_view', '⭐', '#D97706'], ['rewardcat', 'كتالوج المكافآت', 'offers_view', '🏅', '#B45309'], ['rewards', 'سجل المكافآت', 'offers_view', '🎁', '#B45309'],
+  ['settings', 'الإعدادات', 'settings_view', '⚙️', '#475569'], ['users', 'الموظفون', ['users_manage', 'perms_manage'], '🧑‍💼', '#7C3AED'], ['activity', 'سجل العمليات', 'audit', '📋', '#0F766E'], ['requests', 'طلبات تعديل', 'settings_view', '📝', '#0284C7'], ['geo', 'تذكير القرب', 'settings_view', '📍', '#DC2626'], ['export', 'Export Data to Excel', 'data_export', '📗', '#16A34A'], ['backup', 'Backup & Restore', ['backup', 'data_wipe'], '🛡️', '#0F766E'], ['qr', 'QR المحل', null, '🔳', '#0B1222']
 ];
 function pageOk(p) {
   if (p[0] === 'birthdays' && !hasFeature('birthday')) return false;
-  if (p[0] === 'export' || p[0] === 'backup') return !!(ME && ME.role === 'owner');
   return !p[2] || can(p[2]);
 }
 function buildNav() {
@@ -577,22 +592,22 @@ function rangeDates(r) {
 var REP_RANGES = [['today', 'النهارده'], ['7', 'آخر 7 أيام'], ['30', 'آخر 30 يوم'], ['month', 'الشهر ده'], ['lastmonth', 'الشهر اللي فات'], ['all', 'كل الوقت']];
 /* سجل التقارير: لإضافة تقرير جديد أضف عنصراً هنا فقط */
 var REPORTS = [
-  { id: 'summary', t: 'ملخص الفترة', ic: '📊', d: 'المبيعات والفواتير والعملاء والنقاط والموظفين في فترة تختارها', perm: 'dashboard', feat: 'reports', dates: true },
-  { id: 'items', t: 'تقرير المبيعات بالأصناف (Item Level)', ic: '🧾', d: 'كل صنف في كل فاتورة في سطر: الكود، الكمية، السعر، الخصم، الصافي، مع فلاتر وملخص', perm: 'dashboard', custom: function (v, r) { if (window.viewItemsReport) viewItemsReport(v, r); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; } },
-  { id: 'sales', t: 'تقرير المبيعات (الفواتير)', ic: '🧾', d: 'كل فاتورة: العميل، القيمة، الخصم، الصافي، النقاط، الموظف', perm: 'dashboard', feat: 'reports', dates: true,
+  { id: 'summary', t: 'ملخص الفترة', ic: '📊', d: 'المبيعات والفواتير والعملاء والنقاط والموظفين في فترة تختارها', perm: ['reports_sales', 'reports_employees'], feat: 'reports', dates: true },
+  { id: 'items', t: 'تقرير المبيعات بالأصناف (Item Level)', ic: '🧾', d: 'كل صنف في كل فاتورة في سطر: الكود، الكمية، السعر، الخصم، الصافي، مع فلاتر وملخص', perm: 'reports_products', custom: function (v, r) { if (window.viewItemsReport) viewItemsReport(v, r); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; } },
+  { id: 'sales', t: 'تقرير المبيعات (الفواتير)', ic: '🧾', d: 'كل فاتورة: العميل، القيمة، الخصم، الصافي، النقاط، الموظف', perm: 'reports_sales', feat: 'reports', dates: true,
     load: function (f) { return call('reports', { kind: 'sales', from: f.from, to: f.to }); },
     sel: [{ k: 'status', l: 'الحالة', opts: [['valid', 'سارية'], ['void', 'ملغية'], ['', 'الكل']], test: function (r, v) { return r.status === v; } },
           { k: 'employee', l: 'الموظف', dyn: 'employee' }],
     cols: [{ k: 'created_at', l: 'التاريخ', date: 1 }, { k: 'invoice_no', l: 'الفاتورة' }, { k: 'name', l: 'العميل', sub: 'member_no' }, { k: 'amount', l: 'القيمة', money: 1, sum: 1 },
            { k: 'discount', l: 'الخصم', money: 1, sum: 1 }, { k: 'net', l: 'الصافي', money: 1, sum: 1 }, { k: 'points', l: 'نقاط', num: 1, sum: 1 }, { k: 'employee', l: 'الموظف' },
            { k: 'status', l: 'الحالة', map: { valid: 'سارية', 'void': 'ملغية' } }] },
-  { id: 'redemptions', t: 'تقرير المكافآت المستبدلة', ic: '🎁', d: 'كل استبدال نقاط: النقاط، نسبة الخصم، قيمة الخصم', perm: 'dashboard', feat: 'reports', dates: true,
+  { id: 'redemptions', t: 'تقرير المكافآت المستبدلة', ic: '🎁', d: 'كل استبدال نقاط: النقاط، نسبة الخصم، قيمة الخصم', perm: 'reports_sales', feat: 'reports', dates: true,
     load: function (f) { return call('reports', { kind: 'redemptions', from: f.from, to: f.to }); },
     sel: [{ k: 'status', l: 'الحالة', opts: [['valid', 'سارية'], ['void', 'ملغية'], ['', 'الكل']], test: function (r, v) { return r.status === v; } }, { k: 'employee', l: 'الموظف', dyn: 'employee' }],
     cols: [{ k: 'created_at', l: 'التاريخ', date: 1 }, { k: 'invoice_no', l: 'الفاتورة' }, { k: 'name', l: 'العميل', sub: 'member_no' }, { k: 'points', l: 'نقاط', num: 1, sum: 1 },
            { k: 'percent', l: 'نسبة الخصم', pct: 1 }, { k: 'invoice_amount', l: 'قيمة الفاتورة', money: 1, sum: 1 }, { k: 'discount', l: 'الخصم', money: 1, sum: 1 }, { k: 'employee', l: 'الموظف' },
            { k: 'status', l: 'الحالة', map: { valid: 'سارية', 'void': 'ملغية' } }] },
-  { id: 'balances', t: 'أرصدة نقاط العملاء', ic: '⭐', d: 'رصيد كل عميل وإجمالي مشترياته ومستواه', perm: 'customers_view',
+  { id: 'balances', t: 'أرصدة نقاط العملاء', ic: '⭐', d: 'رصيد كل عميل وإجمالي مشترياته ومستواه', perm: 'reports_customers',
     load: function () { return call('searchCustomers', { q: '', limit: 100000 }); },
     sel: [{ k: 'cst', l: 'حالة العضوية', opts: [['', 'الكل'], ['active', 'نشط'], ['suspended', 'موقوف']], test: function (r, v) { return v === 'active' ? r.status === 'active' : r.status !== 'active'; } },
           { k: 'has', l: 'الرصيد', opts: [['', 'الكل'], ['pos', 'عندهم نقاط'], ['zero', 'رصيد صفر']], test: function (r, v) { return v === 'pos' ? r.points_balance > 0 : !(r.points_balance > 0); } },
@@ -601,7 +616,7 @@ var REPORTS = [
     cols: [{ k: 'member_no', l: 'العضوية' }, { k: 'name', l: 'الاسم' }, { k: 'phone', l: 'الموبايل', ltr: 1 }, { k: 'points_balance', l: 'الرصيد', num: 1, sum: 1 },
            { k: 'lifetime_points', l: 'نقاط مكتسبة كلها', num: 1, sum: 1 }, { k: 'total_spent', l: 'المشتريات', money: 1, sum: 1 }, { k: 'purchases_count', l: 'عدد الفواتير', num: 1, sum: 1 },
            { k: 'tier', l: 'المستوى' }, { k: 'last_purchase_at', l: 'آخر شراء', date: 1 }, { k: 'status', l: 'الحالة', map: { active: 'نشط', suspended: 'موقوف' } }] },
-  { id: 'inactive', t: 'العملاء غير النشطين', ic: '⏰', d: 'العملاء اللي مشتروش من مدة تحددها بالأيام', perm: 'customers_view', days: true,
+  { id: 'inactive', t: 'العملاء غير النشطين', ic: '⏰', d: 'العملاء اللي مشتروش من مدة تحددها بالأيام', perm: 'reports_customers', days: true,
     load: function () { return call('searchCustomers', { q: '', limit: 100000 }); },
     pre: function (rows, f) {
       var lim = isNaN(Number(f.days)) ? 90 : Number(f.days), now = Date.now();
@@ -611,23 +626,23 @@ var REPORTS = [
     cols: [{ k: 'member_no', l: 'العضوية' }, { k: 'name', l: 'الاسم' }, { k: 'phone', l: 'الموبايل', ltr: 1 }, { k: 'last_purchase_at', l: 'آخر شراء', date: 1 },
            { k: 'since', l: 'أيام من آخر شراء', num: 1 }, { k: 'points_balance', l: 'الرصيد', num: 1, sum: 1 }, { k: 'total_spent', l: 'المشتريات', money: 1, sum: 1 },
            { k: 'wa_opt_in', l: 'واتساب', map: { 'true': 'موافق', 'false': 'لا' } }] },
-  { id: 'newcust', t: 'العملاء الجدد', ic: '🆕', d: 'العملاء اللي اتسجلوا في الفترة', perm: 'customers_view', dates: true, dateKey: 'created_at',
+  { id: 'newcust', t: 'العملاء الجدد', ic: '🆕', d: 'العملاء اللي اتسجلوا في الفترة', perm: 'reports_customers', dates: true, dateKey: 'created_at',
     load: function () { return call('searchCustomers', { q: '', limit: 100000 }); },
     sel: [{ k: 'wa', l: 'واتساب', opts: [['', 'الكل'], ['1', 'موافق'], ['0', 'غير موافق']], test: function (r, v) { return !!r.wa_opt_in === (v === '1'); } }],
     cols: [{ k: 'created_at', l: 'تاريخ التسجيل', date: 1 }, { k: 'member_no', l: 'العضوية' }, { k: 'name', l: 'الاسم' }, { k: 'phone', l: 'الموبايل', ltr: 1 },
            { k: 'purchases_count', l: 'عدد الفواتير', num: 1, sum: 1 }, { k: 'total_spent', l: 'المشتريات', money: 1, sum: 1 }, { k: 'points_balance', l: 'الرصيد', num: 1 },
            { k: 'wa_opt_in', l: 'واتساب', map: { 'true': 'موافق', 'false': 'لا' } }] },
-  { id: 'statement', t: 'كشف حركة نقاط عميل', ic: '📄', d: 'كل حركات نقاط عميل واحد والرصيد بعد كل حركة', perm: 'customers_view', dates: true, dateKey: 'created_at', customer: true,
+  { id: 'statement', t: 'كشف حركة نقاط عميل', ic: '📄', d: 'كل حركات نقاط عميل واحد والرصيد بعد كل حركة', perm: 'reports_customers', dates: true, dateKey: 'created_at', customer: true,
     load: function (f) { return call('ledger', { customer_id: f.customer_id, limit: 100000 }); },
     sel: [{ k: 'type', l: 'النوع', dyn: 'type' }],
     cols: [{ k: 'created_at', l: 'التاريخ', date: 1 }, { k: 'type', l: 'النوع', map: TYPE_AR }, { k: 'points', l: 'نقاط', num: 1, sum: 1, signed: 1 }, { k: 'balance_after', l: 'الرصيد بعد', num: 1 },
            { k: 'invoice_no', l: 'فاتورة' }, { k: 'reason', l: 'السبب' }, { k: 'employee', l: 'الموظف' }] },
-  { id: 'ledger', t: 'حركة النقاط لكل العملاء', ic: '🔄', d: 'كل حركات النقاط بالنوع والموظف والفترة', perm: 'customers_view', dates: true, dateKey: 'created_at',
+  { id: 'ledger', t: 'حركة النقاط لكل العملاء', ic: '🔄', d: 'كل حركات النقاط بالنوع والموظف والفترة', perm: 'reports_customers', dates: true, dateKey: 'created_at',
     load: function () { return call('ledger', { limit: 100000 }); },
     sel: [{ k: 'type', l: 'النوع', dyn: 'type' }, { k: 'employee', l: 'الموظف', dyn: 'employee' }],
     cols: [{ k: 'created_at', l: 'التاريخ', date: 1 }, { k: 'name', l: 'العميل', sub: 'member_no' }, { k: 'type', l: 'النوع', map: TYPE_AR }, { k: 'points', l: 'نقاط', num: 1, sum: 1, signed: 1 },
            { k: 'balance_after', l: 'الرصيد بعد', num: 1 }, { k: 'invoice_no', l: 'فاتورة' }, { k: 'reason', l: 'السبب' }, { k: 'employee', l: 'الموظف' }] },
-  { id: 'whatsapp', t: 'سجل رسائل واتساب', ic: '💬', d: 'آخر 300 رسالة: لمين، أنهي عرض، مين بعتها', perm: 'whatsapp', dates: true, dateKey: 'created_at',
+  { id: 'whatsapp', t: 'سجل رسائل واتساب', ic: '💬', d: 'آخر 300 رسالة: لمين، أنهي عرض، مين بعتها', perm: ['customers_notify', 'reports_customers'], dates: true, dateKey: 'created_at',
     load: function () { return call('waLog', {}); },
     sel: [{ k: 'offer', l: 'العرض', dyn: 'offer' }, { k: 'employee', l: 'الموظف', dyn: 'employee' }],
     cols: [{ k: 'created_at', l: 'التاريخ', date: 1 }, { k: 'member_no', l: 'العضوية' }, { k: 'phone', l: 'الموبايل', ltr: 1 }, { k: 'offer', l: 'العرض' },
@@ -639,7 +654,7 @@ function viewReports(v) {
   var r = GO_OPT.report && repById(GO_OPT.report);
   if (r && repOk(r)) return viewReport(v, r);
   var list = REPORTS.filter(repOk);
-  v.innerHTML = '<div class="card"><h2>📈 التقارير</h2><p class="small muted">اختار التقرير اللي عايزه. كل تقرير فيه فلاتر وبحث وترتيب' + (ME && ME.role === 'owner' ? '، وتقدر تنزّله Excel' : '') + '.</p>' +
+  v.innerHTML = '<div class="card"><h2>📈 التقارير</h2><p class="small muted">اختار التقرير اللي عايزه. كل تقرير فيه فلاتر وبحث وترتيب' + (can('reports_export') ? '، وتقدر تنزّله Excel' : '') + '.</p>' +
     '<div class="rep-grid">' + list.map(function (x) { return '<button type="button" class="rep-card" data-rep="' + x.id + '"><i>' + x.ic + '</i><b>' + esc(x.t) + '</b><span>' + esc(x.d) + '</span></button>'; }).join('') + '</div></div>';
   $all('[data-rep]', v).forEach(function (b) { b.onclick = function () { go('reports', { report: b.dataset.rep, back: ['reports', 'قائمة التقارير'] }); }; });
 }
@@ -733,7 +748,7 @@ function cellHtml(c, row) {
 }
 function dataTable(box, cfg) {
   var st = { q: '', sk: cfg.sort ? cfg.sort[0] : null, sd: cfg.sort ? cfg.sort[1] : 1 };
-  box.innerHTML = '<div class="card"><div class="toolbar"><input id="dtQ" placeholder="بحث في النتائج">' + (ME && ME.role === 'owner' ? '<button class="btn ghost sm" id="dtCsv" type="button">📗 تنزيل Excel</button>' : '') + '</div>' +
+  box.innerHTML = '<div class="card"><div class="toolbar"><input id="dtQ" placeholder="بحث في النتائج">' + (can('reports_export') ? '<button class="btn ghost sm" id="dtCsv" type="button">📗 تنزيل Excel</button>' : '') + '</div>' +
     '<div class="small muted" id="dtInfo" style="margin:0 4px 8px"></div><div id="dtBody"></div></div>';
   var visible = function () {
     var q = st.q.trim().toLowerCase(), rows = cfg.rows;
@@ -788,6 +803,9 @@ function bars(rows, label, val, fmt) {
   }).join('') + '</div>';
 }
 function renderReport(box, r) {
+  var empCard = '<div class="card"><h2>المبيعات حسب الموظف</h2>' + (r.by_employee.length ? '<div class="tblwrap"><table class="tbl"><tr><th>الموظف</th><th>فواتير</th><th>المبيعات</th></tr>' +
+      r.by_employee.map(function (e) { return '<tr><td>' + esc(e.name) + '</td><td>' + fmtNum(e.count) + '</td><td>' + money(e.total) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="empty">لا توجد بيانات في الفترة دي</div>') + '</div>';
+  if (r.only_employees) { box.innerHTML = '<div class="grid two" style="margin-top:12px">' + empCard + '</div>'; return; }
   var days = r.days, byMonth = days.length > 31;
   if (byMonth) {
     var m = {};
@@ -808,8 +826,7 @@ function renderReport(box, r) {
     '<div class="card"><h2>المبيعات ' + (byMonth ? 'بالشهر' : 'باليوم') + '</h2>' + bars(days.slice().reverse(), lbl, function (x) { return x.sales; }, money) + '</div>' +
     '<div class="card"><h2>عدد الفواتير ' + (byMonth ? 'بالشهر' : 'باليوم') + '</h2>' + bars(days.slice().reverse(), lbl, function (x) { return x.count; }, fmtNum) + '</div>' +
     '<div class="card"><h2>العملاء الجدد ' + (byMonth ? 'بالشهر' : 'باليوم') + '</h2>' + bars(days.slice().reverse(), lbl, function (x) { return x.new_customers; }, fmtNum) + '</div>' +
-    '<div class="card"><h2>المبيعات حسب الموظف</h2>' + (r.by_employee.length ? '<div class="tblwrap"><table class="tbl"><tr><th>الموظف</th><th>فواتير</th><th>المبيعات</th></tr>' +
-      r.by_employee.map(function (e) { return '<tr><td>' + esc(e.name) + '</td><td>' + fmtNum(e.count) + '</td><td>' + money(e.total) + '</td></tr>'; }).join('') + '</table></div>' : '<div class="empty">لا توجد بيانات في الفترة دي</div>') + '</div>' +
+    (can('reports_employees') ? empCard : '') +
     '<div class="card"><h2>أعلى العملاء شراءً في الفترة</h2>' + custTable(r.top_customers) + '</div>' +
     '<div class="card"><h2>حركة النقاط</h2><div class="tblwrap"><table class="tbl">' +
       '<tr><td>نقاط شراء</td><td class="pos">' + sg(r.points_earned, '+') + '</td></tr><tr><td>استبدال</td><td class="neg">' + sg(r.points_used, '-') + '</td></tr>' +
@@ -833,7 +850,8 @@ function custTable(rows) {
 var SALE = { customer: null, quoteTimer: null };
 function viewSales(v) {
   SALE.customer = null;
-  v.innerHTML = '<div class="grid sales-grid two">' +
+  var mk = can('invoices_create');
+  v.innerHTML = '<div class="grid sales-grid two">' + (mk ?
     '<div class="card"><h2>1) ابحث عن العميل</h2>' +
     '<div class="toolbar"><input id="lkQ" placeholder="رقم الموبايل أو رقم العضوية أو امسح QR" autocomplete="off"><button class="btn sm" id="lkBtn" type="button">بحث</button><button class="btn ghost sm" id="scanBtn" type="button">📷 مسح QR</button></div>' +
     '<div id="scanBox"></div><div id="lkRes"></div>' +
@@ -844,14 +862,15 @@ function viewSales(v) {
     '<label class="check"><input type="checkbox" id="sRedeem"><span id="sRedeemLbl">استخدام مكافأة</span></label>' +
     '<div id="sQuote"></div><div id="sErr"></div>' +
     '<div style="height:10px"></div><button class="btn" id="sBtn" type="button" disabled>تأكيد العملية</button></div>' +
-    '</div>' +
-    '<div class="card"><h2>آخر العمليات</h2><div id="recent"></div></div></div>';
+    '</div>' : '') +
+    (can('invoices_view') ? '<div class="card"><h2>آخر العمليات</h2><div id="recent"></div></div>' : '') + '</div>';
+  loadRecent();
+  if (!mk) return;
   $('#lkBtn').onclick = function () { doLookup($('#lkQ').value); };
   $('#lkQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doLookup($('#lkQ').value); } });
   $('#scanBtn').onclick = function () { startScan($('#scanBox'), function (text) { $('#lkQ').value = text; doLookup(text); }); };
   ['sInv', 'sAmt', 'sCat', 'sRedeem', 'sBday'].forEach(function (id) { $('#' + id).addEventListener(id === 'sRedeem' || id === 'sCat' || id === 'sBday' ? 'change' : 'input', scheduleQuote); });
   $('#sBtn').onclick = doCheckout;
-  loadRecent();
   setTimeout(function () { $('#lkQ').focus(); }, 50);
 }
 function doLookup(q) {
@@ -921,7 +940,7 @@ function loadRecent() {
   call('recentSales').then(function (rows) {
     box.innerHTML = rows.length ? '<div class="tblwrap"><table class="tbl"><tr><th>التاريخ</th><th>فاتورة</th><th>العميل</th><th>الصافي</th><th>نقاط</th><th></th></tr>' + rows.map(function (t) {
       return '<tr><td>' + d(t.created_at, 1) + '</td><td>' + esc(t.invoice_no) + '</td><td>' + esc(t.name) + '</td><td>' + money(t.net) + (t.discount > 0 ? ' <span class="badge gold">خصم</span>' : '') + '</td><td class="pos">+' + t.points + '</td><td>' +
-        (t.status === 'void' ? badge('ملغاة', 'red') : (can('void') ? '<button class="btn ghost sm" data-void="' + esc(t.txn_id) + '" type="button">إلغاء</button>' : '')) + '</td></tr>';
+        (t.status === 'void' ? badge('ملغاة', 'red') : (can('invoices_void') ? '<button class="btn ghost sm" data-void="' + esc(t.txn_id) + '" type="button">إلغاء</button>' : '')) + '</td></tr>';
     }).join('') + '</table></div>' : '<div class="empty">لا توجد عمليات بعد</div>';
     $all('[data-void]', box).forEach(function (b) { b.onclick = function () { voidTxn(b.dataset.void, loadRecent); }; });
   }).catch(function (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
@@ -994,7 +1013,7 @@ function ensureDays() {
 function viewCustomers(v) {
   v.innerHTML = '<div class="card"><div class="toolbar"><input id="cQ" placeholder="ابحث بالاسم أو رقم الموبايل أو رقم العضوية">' +
     '<select id="cF" style="flex:0 0 200px">' + CUST_FILTERS.map(function (f) { return '<option value="' + f[0] + '">' + f[1] + '</option>'; }).join('') + '</select>' +
-    (can('customers_manage') ? '<button class="btn sm" id="cNew" type="button">+ عميل جديد</button>' : '') + '</div><div class="small muted" id="cCount" style="margin:0 4px 8px"></div><div id="cList"></div></div>';
+    (can('customers_add') ? '<button class="btn sm" id="cNew" type="button">+ عميل جديد</button>' : '') + '</div><div class="small muted" id="cCount" style="margin:0 4px 8px"></div><div id="cList"></div></div>';
   if (GO_OPT.filter) $('#cF').value = GO_OPT.filter;
   $('#cF').onchange = loadCustomers;
   var t; $('#cQ').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadCustomers, 300); });
@@ -1040,7 +1059,7 @@ function openCustomer(id) {
   call('getCustomer', { customer_id: id }).then(function (r) { renderCustomer(body, r); }).catch(function (e) { body.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
 }
 function renderCustomer(body, r) {
-  var c = r.customer, b = r.balance, mg = can('customers_manage');
+  var c = r.customer, b = r.balance, mg = can('customers_edit'), cardOk = can('customers_card');
   body.innerHTML =
     '<div class="cust-chip"><div><b>' + esc(c.name) + '</b><div class="small" style="opacity:.8">عضوية ' + esc(c.member_no) + ' · ' + esc(c.phone) + (r.tier && r.tier.tier_id ? ' · ' + esc(r.tier.name_ar) : '') + '</div>' +
     (c.status === 'active' ? badge('نشط', 'green') : badge('موقوف', 'red')) + ' ' + (c.wa_opt_in ? badge('موافق على واتساب', 'green') : badge('غير موافق على واتساب', 'gray')) + ' ' + commBadge(c.comm || (c.wa_opt_in ? 'opted_in' : 'declined')) + '</div>' +
@@ -1050,11 +1069,11 @@ function renderCustomer(body, r) {
       .map(function (x) { return '<div class="kpi"><span>' + x[0] + '</span><b style="font-size:18px">' + (typeof x[1] === 'number' ? fmtNum(x[1]) : x[1]) + '</b></div>'; }).join('') + '</div>' +
     ((b.expiring_soon || []).length ? '<div class="small" style="color:#B45309;margin-top:6px">' + b.expiring_soon.map(function (e) { return e.points + ' نقطة تنتهي ' + d(e.expires_at); }).join(' · ') + '</div>' : '') +
 
-    '<div class="card" style="margin-top:12px"><h2>الكارت الرقمي</h2><div class="row" style="align-items:center;flex-wrap:wrap"><div style="flex:0 0 auto"><div class="qrbox" id="cdQr"></div></div><div>' +
+    (cardOk ? '<div class="card" style="margin-top:12px"><h2>الكارت الرقمي</h2><div class="row" style="align-items:center;flex-wrap:wrap"><div style="flex:0 0 auto"><div class="qrbox" id="cdQr"></div></div><div>' +
     '<a class="btn wa sm" target="_blank" rel="noopener" id="cdWa" href="' + esc(r.wa_card_link) + '">' + ICONS.wa + ' إرسال الرابط واتساب</a> ' +
     '<a class="btn ghost sm" target="_blank" rel="noopener" href="' + esc(r.card_url) + '">فتح الكارت</a> <button class="btn ghost sm" id="cdCopy" type="button">نسخ الرابط</button> ' +
-    (mg ? '<button class="btn ghost sm" id="cdRegen" type="button">إصدار رابط جديد</button>' : '') +
-    '<p class="small muted">"إصدار رابط جديد" يبطل الرابط القديم فوراً (استخدمه لو الرابط وصل لشخص آخر).</p></div></div></div>' +
+    '<button class="btn ghost sm" id="cdRegen" type="button">إصدار رابط جديد</button>' +
+    '<p class="small muted">"إصدار رابط جديد" يبطل الرابط القديم فوراً (استخدمه لو الرابط وصل لشخص آخر).</p></div></div></div>' : '') +
 
     (mg ? '<div class="card" style="margin-top:12px"><h2>البيانات</h2><div class="row"><div><label>الاسم</label><input id="edName" value="' + esc(c.name) + '"></div><div><label>الموبايل</label><input id="edPhone" value="' + esc(c.phone) + '" style="direction:ltr"></div></div>' +
       '<div class="row"><div><label>تاريخ الميلاد</label><input id="edBirth" type="date" value="' + esc(c.birthdate) + '"></div><div><label>ملاحظات</label><input id="edNotes" value="' + esc(c.notes) + '"></div></div>' +
@@ -1066,14 +1085,16 @@ function renderCustomer(body, r) {
       '<div class="card" style="margin-top:12px"><h2>الرقم السري للعميل</h2><p class="small muted">العميل بيفتح كارته من الصفحة الرئيسية برقم موبايله والرقم السري. ' + (c.has_pin ? badge('متسجل', 'green') : badge('مش متسجل', 'gray')) + '</p>' +
       '<div class="row" style="align-items:flex-end"><div><label>رقم سري جديد (4 أرقام)</label><input id="pinNew" inputmode="numeric" maxlength="4" style="direction:ltr"></div><div style="flex:0 0 auto"><button class="btn sm" id="pinSave" type="button">حفظ الرقم السري</button></div></div></div>' : '') +
 
-    (can('points_adjust') ? '<div class="card" style="margin-top:12px"><h2>تعديل النقاط يدوياً</h2><div class="row"><div><label>النوع</label><select id="adMode"><option value="add">إضافة نقاط</option><option value="sub">خصم نقاط</option><option value="set">تصحيح الرصيد إلى</option></select></div><div><label>عدد النقاط</label><input id="adPts" inputmode="numeric" style="direction:ltr"></div></div>' +
+    (can(['points_add', 'points_deduct']) ? '<div class="card" style="margin-top:12px"><h2>تعديل النقاط يدوياً</h2><div class="row"><div><label>النوع</label><select id="adMode">' + (can('points_add') ? '<option value="add">إضافة نقاط</option>' : '') + (can('points_deduct') ? '<option value="sub">خصم نقاط</option>' : '') + (can('points_add') && can('points_deduct') ? '<option value="set">تصحيح الرصيد إلى</option>' : '') + '</select></div><div><label>عدد النقاط</label><input id="adPts" inputmode="numeric" style="direction:ltr"></div></div>' +
       '<label>السبب * (يُحفظ في السجل)</label><input id="adReason"><div id="adErr"></div><div style="height:8px"></div><button class="btn sm" id="adBtn" type="button">تنفيذ</button></div>' : '') +
 
     '<div class="card" style="margin-top:12px"><div class="tabs" id="cTabs"><button class="on" data-t="led" type="button">حركة النقاط</button><button data-t="txn" type="button">المشتريات</button><button data-t="red" type="button">المكافآت</button><button data-t="con" type="button">الموافقات والرسائل</button></div><div id="cTab"></div></div>';
 
-  renderQR($('#cdQr'), r.card_url, 130);
-  $('#cdCopy').onclick = function () { copyText(r.card_url).then(function () { toast('تم النسخ'); }); };
-  $('#cdWa').addEventListener('click', function () { call('waCardSent', { customer_id: c.customer_id }).catch(function () { }); });
+  if (cardOk) {
+    renderQR($('#cdQr'), r.card_url, 130);
+    $('#cdCopy').onclick = function () { copyText(r.card_url).then(function () { toast('تم النسخ'); }); };
+    $('#cdWa').addEventListener('click', function () { call('waCardSent', { customer_id: c.customer_id }).catch(function () { }); });
+  }
   var reload = function () { call('getCustomer', { customer_id: c.customer_id }).then(function (x) { renderCustomer(body, x); }); if ($('#cList')) loadCustomers(); };
   if ($('#cdRegen')) $('#cdRegen').onclick = function () {
     if (!confirmInline($('#cdRegen'), 'متأكد؟ اضغط مرة أخرى')) return;
@@ -1115,7 +1136,7 @@ function renderCustomer(body, r) {
     txn: function () {
       return r.transactions.length ? '<div class="tblwrap"><table class="tbl"><tr><th>التاريخ</th><th>فاتورة</th><th>القيمة</th><th>خصم</th><th>الصافي</th><th>الفئة</th><th>نقاط</th><th>الموظف</th><th></th></tr>' + r.transactions.map(function (t) {
         return '<tr><td>' + d(t.created_at, 1) + '</td><td>' + esc(t.invoice_no) + '</td><td>' + money(t.amount) + '</td><td>' + money(t.discount_amount) + '</td><td>' + money(t.net_amount) + '</td><td>' + esc(t.category) + '</td><td class="pos">+' + t.points_earned + '</td><td class="small">' + esc(t.employee_name) + '</td><td>' +
-          (t.status === 'void' ? badge('ملغاة', 'red') + '<div class="small muted">' + esc(t.void_reason) + '</div>' : (can('void') ? '<button class="btn ghost sm" data-void="' + esc(t.txn_id) + '" type="button">إلغاء</button>' : '')) + '</td></tr>';
+          (t.status === 'void' ? badge('ملغاة', 'red') + '<div class="small muted">' + esc(t.void_reason) + '</div>' : (can('invoices_void') ? '<button class="btn ghost sm" data-void="' + esc(t.txn_id) + '" type="button">إلغاء</button>' : '')) + '</td></tr>';
       }).join('') + '</table></div>' : '<div class="empty">لا توجد مشتريات</div>';
     },
     red: function () {
@@ -1153,13 +1174,13 @@ var OFFMETA = null;
 function viewOffers(v) {
   call('listOffers').then(function (r) {
     OFFMETA = r;
-    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">العروض</h2><button class="btn sm" id="oNew" type="button">+ عرض جديد</button></div>' +
+    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">العروض</h2>' + (can('offers_add') ? '<button class="btn sm" id="oNew" type="button">+ عرض جديد</button>' : '') + '</div>' +
       (r.offers.length ? '<div class="tblwrap"><table class="tbl"><tr><th>العرض</th><th>النوع</th><th>المستهدفون</th><th>من</th><th>إلى</th><th>الحالة</th><th></th></tr>' + r.offers.map(function (o) {
         var st = OFFER_STATUS[o.status] || [o.status, ''];
         return '<tr><td><b>' + esc(o.title) + '</b></td><td>' + esc(r.types[o.offer_type] || o.offer_type) + '</td><td class="small">' + esc(r.targets[o.target_type] || o.target_type) + (o.target_value ? ': ' + esc(o.target_value) : '') + '</td><td>' + d(o.start_date) + '</td><td>' + (o.end_date ? d(o.end_date) : '—') + '</td><td>' + badge(st[0], st[1]) + '</td>' +
-          '<td style="white-space:nowrap"><button class="btn ghost sm" data-edit="' + esc(o.offer_id) + '" type="button">تعديل</button> <button class="btn ghost sm" data-tog="' + esc(o.offer_id) + '" type="button">' + (o.active ? 'إيقاف' : 'تفعيل') + '</button></td></tr>';
+          '<td style="white-space:nowrap">' + (can('offers_edit') ? '<button class="btn ghost sm" data-edit="' + esc(o.offer_id) + '" type="button">تعديل</button> ' : '') + (can('offers_toggle') ? '<button class="btn ghost sm" data-tog="' + esc(o.offer_id) + '" type="button">' + (o.active ? 'إيقاف' : 'تفعيل') + '</button>' : '') + '</td></tr>';
       }).join('') + '</table></div>' : '<div class="empty">لا توجد عروض بعد. أنشئ أول عرض!</div>') + '</div>';
-    $('#oNew').onclick = function () { offerForm(null); };
+    if ($('#oNew')) $('#oNew').onclick = function () { offerForm(null); };
     $all('[data-edit]', v).forEach(function (b) { b.onclick = function () { offerForm(r.offers.filter(function (o) { return o.offer_id === b.dataset.edit; })[0]); }; });
     $all('[data-tog]', v).forEach(function (b) {
       b.onclick = function () {
@@ -1184,7 +1205,7 @@ function offerForm(o) {
     '<label>نوع العرض</label><select id="ofType">' + opt(r.types, o.offer_type) + '</select>' +
     '<div class="row"><div><label>تاريخ البداية</label><input id="ofStart" type="date" value="' + isoDay(o.start_date) + '"></div><div><label>تاريخ الانتهاء</label><input id="ofEnd" type="date" value="' + isoDay(o.end_date) + '"></div></div>' +
     '<div class="row"><div><label>العملاء المستهدفون</label><select id="ofTarget">' + opt(r.targets, o.target_type) + '</select></div><div id="ofTvW"><label id="ofTvL">القيمة</label><input id="ofTv" value="' + esc(o.target_value) + '"></div></div>' +
-    '<label class="check"><input type="checkbox" id="ofActive"' + (o.active ? ' checked' : '') + '><span>العرض مفعّل</span></label>' +
+    '<label class="check"><input type="checkbox" id="ofActive"' + (o.active ? ' checked' : '') + (can('offers_toggle') ? '' : ' disabled') + '><span>العرض مفعّل</span></label>' +
     '<div id="ofErr"></div><button class="btn" id="ofSave" type="button">حفظ العرض</button>');
   function sync() {
     var t = $('#ofTarget').value;
@@ -1217,7 +1238,7 @@ function viewBirthdays(v) {
     var cur = r.current, up = r.upcoming;
     var pending = function () { return cur.filter(function (x) { return x.wa_opt_in && !x.wa_sent_at; }); };
     v.innerHTML =
-      (!r.enabled ? '<div class="err" style="margin-bottom:12px">عرض عيد الميلاد متوقف دلوقتي، فمش هيظهر للعملاء ولا في الكاشير.' + (can('settings') ? ' فعّله من «🎂 عرض عيد الميلاد» فوق.' : '') + '</div>' : '') +
+      (!r.enabled ? '<div class="err" style="margin-bottom:12px">عرض عيد الميلاد متوقف دلوقتي، فمش هيظهر للعملاء ولا في الكاشير.' + (can('offers_toggle') ? ' فعّله من «🎂 عرض عيد الميلاد» فوق.' : '') + '</div>' : '') +
       '<div class="grid kpis" style="margin-bottom:12px">' +
       '<div class="kpi"><span>العرض الحالي</span><b style="font-size:17px">' + esc(r.offer_text) + '</b></div>' +
       '<div class="kpi"><span>عرضهم شغال دلوقتي</span><b id="bdCur">' + fmtNum(cur.length) + '</b></div>' +
@@ -1289,7 +1310,7 @@ function viewWhatsApp(v) {
   });
   var tpls = {}, varsHelp = { offer: 'المتغيرات: {name} {offer_title} {offer_desc} {end_date} {points} {link} {unsub_link} {shop} {phone} {member_no}', community: 'المتغيرات: {name} {community_link} {shop} {phone} {member_no}' };
   var setTpl = function () { var k = $('#waOffer').value === '__community' ? 'community' : 'offer'; if (tpls[k] !== undefined) $('#waTpl').value = tpls[k]; $('#waTplHelp').textContent = varsHelp[k]; };
-  if (can('settings')) call('getSettings').then(function (s) {
+  if (can('settings_view')) call('getSettings').then(function (s) {
     s.settings.forEach(function (x) { if (x.key === 'wa_offer_template') tpls.offer = x.value; if (x.key === 'wa_community_template') tpls.community = x.value; });
     if (!$('#waTpl').value) setTpl();
   }).catch(function () { });
@@ -1311,7 +1332,7 @@ function prepWa() {
   Promise.all([comm ? call('waCommunity', { template: $('#waTpl').value }) : call('waPrepare', { offer_id: id, template: $('#waTpl').value }), ensureDays()]).then(function (res) {
     if (res[0].need_link) {
       box.innerHTML = '<div class="err">لسه مفيش رابط مجتمع واتساب. حطه في الإعدادات ← رابط دعوة مجتمع واتساب (لازم يبدأ بـ https://chat.whatsapp.com/).' +
-        (can('settings') ? ' <button class="btn ghost sm" id="waSetLink" type="button">افتح الإعدادات</button>' : '') + '</div>';
+        (can('settings_view') ? ' <button class="btn ghost sm" id="waSetLink" type="button">افتح الإعدادات</button>' : '') + '</div>';
       if ($('#waSetLink')) $('#waSetLink').onclick = function () { go('settings', { back: ['whatsapp', 'واتساب'] }); };
       return;
     }
@@ -1499,7 +1520,7 @@ function waSendStep(id, r, list, keep) {
 function viewLedger(v) {
   v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">سجل حركات النقاط (Ledger)</h2><select id="lgType" style="flex:0 0 200px"><option value="">كل الأنواع</option>' +
     Object.keys(TYPE_AR).map(function (k) { return '<option value="' + k + '">' + TYPE_AR[k] + '</option>'; }).join('') + '</select></div>' +
-    '<div class="row"><input id="lgQ" placeholder="بحث بالاسم أو رقم العضوية أو رقم الفاتورة"><button class="btn ghost sm" type="button" id="lgCsv">نزّل CSV</button></div>' +
+    '<div class="row"><input id="lgQ" placeholder="بحث بالاسم أو رقم العضوية أو رقم الفاتورة">' + (can('reports_export') ? '<button class="btn ghost sm" type="button" id="lgCsv">نزّل CSV</button>' : '') + '</div>' +
     '<div id="lgBox"></div></div>';
   var ROWS = [];
   var shown = function () {
@@ -1521,7 +1542,7 @@ function viewLedger(v) {
       .catch(function (e) { $('#lgBox').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
   };
   $('#lgQ').addEventListener('input', draw);
-  $('#lgCsv').onclick = function () {
+  if ($('#lgCsv')) $('#lgCsv').onclick = function () {
     var rows = shown();
     if (!rows.length) return toast('مفيش حركات تتنزل', true);
     var head = ['التاريخ', 'العميل', 'رقم العضوية', 'النوع', 'نقاط', 'الرصيد بعد', 'فاتورة', 'السبب', 'الموظف'];
@@ -1542,7 +1563,7 @@ function viewLedger(v) {
 var GROUPS = { program: 'قواعد برنامج النقاط', birthday: '🎂 عروض أعياد الميلاد', brand: 'هوية المحل', whatsapp: 'واتساب', reports: 'التقارير', security: 'الأمان' };
 function viewSettings(v) {
   call('getSettings').then(function (r) {
-    var html = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">الإعدادات</h2><button class="btn sm" id="stSave" type="button">حفظ الإعدادات</button></div>' +
+    var html = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">الإعدادات</h2>' + (can('settings_edit') ? '<button class="btn sm" id="stSave" type="button">حفظ الإعدادات</button>' : '') + '</div>' +
       '<p class="small muted">كل قواعد البرنامج هنا قابلة للتعديل بدون مبرمج. التعديل يسري على العمليات الجديدة فقط، والعمليات السابقة تحتفظ بالقواعد التي سُجلت بها.</p><div id="stErr"></div>';
     Object.keys(GROUPS).forEach(function (g) {
       var rows = r.settings.filter(function (s) { return s.group === g; });
@@ -1565,10 +1586,14 @@ function viewSettings(v) {
       '<div class="row"><input id="brName" placeholder="اسم فرع جديد"><input id="brPhone" placeholder="رقم الفرع"></div><div style="height:8px"></div><button class="btn ghost sm" id="brAdd" type="button">+ إضافة فرع</button></div>';
     html += '<div class="card" style="margin-top:12px"><h2>مراجعة الأرصدة</h2><p class="small muted">يعيد حساب رصيد كل عميل من سجل الحركات ويصحح أي اختلاف في عمود الرصيد السريع.</p><button class="btn ghost sm" id="recalcBtn" type="button">إعادة حساب كل الأرصدة</button></div>';
     v.innerHTML = html;
+    // من غير «تعديل إعدادات النظام» الصفحة للعرض بس، ونسب الخصم بصلاحية «التحكم في نسب الخصم»
+    var stEdit = can('settings_edit');
+    $all('input, select, textarea', v).forEach(function (el) { if (!stEdit || (['discount_percent', 'max_discount_amount'].indexOf(el.dataset.key) >= 0 && !can('offers_discount'))) el.disabled = true; });
     if ($('#stBday')) $('#stBday').onclick = function (e) { e.preventDefault(); go('birthdays'); };
+    if (!stEdit) { ['tierAdd', 'tierSave', 'brAdd', 'recalcBtn'].forEach(function (id) { var b = $('#' + id); if (b) b.classList.add('hidden'); }); return; }
     $('#stSave').onclick = function () {
       var values = {};
-      $all('[data-key]', v).forEach(function (el) { values[el.dataset.key] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value; });
+      $all('[data-key]', v).forEach(function (el) { if (!el.disabled) values[el.dataset.key] = el.type === 'checkbox' ? (el.checked ? 'true' : 'false') : el.value; });
       busy($('#stSave'), true);
       call('saveSettings', { values: values }, true).then(function (x) { toast(x.changed ? 'تم حفظ ' + x.changed + ' تعديل ✓' : 'لا توجد تغييرات'); $('#stErr').innerHTML = ''; return call('me').then(function (m) { PS = m.settings; }); })
         .catch(function (e) { $('#stErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; toast(e.message, true); }).then(function () { busy($('#stSave'), false); });
@@ -1592,17 +1617,34 @@ function tierRow(t, inner) {
   return '<tr data-tier="1">' + cells + '</tr>';
 }
 
-/* ---------------- الموظفون والمستخدمون ---------------- */
+/* ---------------- الموظفون والمستخدمون + إدارة الصلاحيات ---------------- */
+function permsApi(action, payload) {
+  return api('permsAdmin', SESSION, action, payload || {}).catch(function (e) {
+    if (e.code === 'SESSION_EXPIRED' || e.message === 'SESSION_EXPIRED') { SESSION = ''; store('mc_admin_sess', null); showLogin('انتهت الجلسة، سجّل الدخول مرة أخرى'); throw new Error('انتهت الجلسة'); }
+    throw e;
+  });
+}
+var PERM_ALL_N = function (groups) { return groups.reduce(function (n, g) { return n + g.items.length; }, 0); };
 function viewUsers(v) {
-  call('listUsers').then(function (r) {
-    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">الموظفون وحسابات الدخول</h2><button class="btn sm" id="uNew" type="button">+ موظف جديد</button></div>' +
+  Promise.all([call('listUsers'), permsApi('info')]).then(function (res) {
+    var r = res[0], P = res[1], byId = {};
+    P.users.forEach(function (x) { byId[x.user_id] = x.perms; });
+    r.users.forEach(function (u) { u.fine = byId[u.user_id] || []; });
+    var total = PERM_ALL_N(P.groups);
+    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">الموظفون وحسابات الدخول</h2>' + (can('users_manage') ? '<button class="btn sm" id="uNew" type="button">+ موظف جديد</button>' : '') + '</div>' +
       '<div class="tblwrap"><table class="tbl"><tr><th>الاسم</th><th>المستخدم</th><th>الدور</th><th>الصلاحيات</th><th>آخر دخول</th><th>الحالة</th><th></th></tr>' + r.users.map(function (u) {
-        return '<tr><td><b>' + esc(u.display_name) + '</b><div class="small muted">' + esc(u.job_title) + '</div></td><td style="direction:ltr;text-align:end">' + esc(u.username) + '</td><td>' + esc(u.role) + '</td><td class="small">' + u.permissions.map(function (p) { return esc(r.permissions[p] || p); }).join('، ') + '</td><td class="small">' + d(u.last_login, 1) + '</td><td>' +
+        var self = u.user_id === ME.user_id;
+        return '<tr><td><b>' + esc(u.display_name) + '</b><div class="small muted">' + esc(u.job_title) + '</div></td><td style="direction:ltr;text-align:end">' + esc(u.username) + '</td><td>' + esc(ROLE_AR[u.role] || u.role) + '</td>' +
+          '<td class="small">' + (u.role === 'owner' ? badge('كل الصلاحيات', 'green') : fmtNum(u.fine.length) + ' من ' + fmtNum(total)) + '</td><td class="small">' + d(u.last_login, 1) + '</td><td>' +
           (u.active ? badge('نشط', 'green') : badge('موقوف', 'red')) + (u.locked ? ' ' + badge('مقفول مؤقتاً', 'gold') : '') + (u.must_change_password ? ' ' + badge('كلمة مرور مؤقتة', 'gray') : '') + '</td>' +
-          '<td style="white-space:nowrap"><button class="btn ghost sm" data-ue="' + esc(u.user_id) + '" type="button">تعديل</button> <button class="btn ghost sm" data-ur="' + esc(u.user_id) + '" type="button">كلمة مرور جديدة</button></td></tr>';
-      }).join('') + '</table></div></div>';
-    $('#uNew').onclick = function () { userForm(r, null); };
-    $all('[data-ue]', v).forEach(function (b) { b.onclick = function () { userForm(r, r.users.filter(function (u) { return u.user_id === b.dataset.ue; })[0]); }; });
+          '<td style="white-space:nowrap">' + (can('users_manage') || (can('perms_manage') && !self && u.role !== 'owner') ? '<button class="btn ghost sm" data-ue="' + esc(u.user_id) + '" type="button">' + (can('users_manage') ? 'تعديل' : 'الصلاحيات') + '</button> ' : '') +
+          (can('users_manage') ? '<button class="btn ghost sm" data-ur="' + esc(u.user_id) + '" type="button">كلمة مرور جديدة</button>' : '') + '</td></tr>';
+      }).join('') + '</table></div></div>' +
+      (can('perms_manage') ? '<div class="card" style="margin-top:12px"><div class="toolbar"><h2 style="margin:0;flex:1">قوالب الوظائف (Permission Templates)</h2><button class="btn ghost sm" id="tpNew" type="button">+ قالب جديد</button></div>' +
+        '<p class="small muted" style="margin-top:-4px">القالب = مجموعة صلاحيات جاهزة لوظيفة. بتطبقه على أي موظف من شاشة تعديله، وبعدها تقدر تعدّل صلاحياته براحتك.</p>' +
+        P.templates.map(function (t) { return '<div class="recip"><b>' + esc(t.name) + '</b><span class="small muted">' + fmtNum(t.perms.length) + ' صلاحية</span><span style="flex:1"></span><button class="btn ghost sm" data-te="' + esc(t.id) + '" type="button">تعديل</button> <button class="btn ghost sm" data-td="' + esc(t.id) + '" type="button">مسح</button></div>'; }).join('') + '</div>' : '');
+    if ($('#uNew')) $('#uNew').onclick = function () { userForm(r, P, null); };
+    $all('[data-ue]', v).forEach(function (b) { b.onclick = function () { userForm(r, P, r.users.filter(function (u) { return u.user_id === b.dataset.ue; })[0]); }; });
     $all('[data-ur]', v).forEach(function (b) {
       b.onclick = function () {
         if (!confirmInline(b, 'تأكيد؟')) return;
@@ -1611,28 +1653,100 @@ function viewUsers(v) {
         }).catch(function (e) { toast(e.message, true); });
       };
     });
+    if ($('#tpNew')) $('#tpNew').onclick = function () { templateForm(P, null); };
+    $all('[data-te]', v).forEach(function (b) { b.onclick = function () { templateForm(P, P.templates.filter(function (t) { return t.id === b.dataset.te; })[0]); }; });
+    $all('[data-td]', v).forEach(function (b) {
+      b.onclick = function () {
+        if (!confirmInline(b, 'متأكد؟')) return;
+        permsApi('removeTemplate', { id: b.dataset.td }).then(function () { toast('تم مسح القالب'); go('users'); }).catch(function (e) { toast(e.message, true); });
+      };
+    });
   }).catch(function (e) { v.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
 }
-function userForm(r, u) {
-  u = u || { role: 'cashier', permissions: r.roles.cashier, active: true, branch_id: 'MAIN' };
-  var body = modal(u.user_id ? 'تعديل موظف' : 'موظف جديد',
-    '<div class="row"><div><label>اسم الموظف *</label><input id="ufName" value="' + esc(u.display_name) + '"></div><div><label>الوظيفة</label><input id="ufJob" value="' + esc(u.job_title) + '"></div></div>' +
+var ROLE_AR = { owner: 'المالك', manager: 'مدير', cashier: 'كاشير', marketing: 'تسويق' };
+// شبكة الصلاحيات في مجموعات (Checkboxes). الصلاحية اللي مش مع اللي بيعدّل بتبان مقفولة
+function permGridHtml(groups, sel) {
+  return '<div class="pm-tools"><button class="btn ghost sm" type="button" data-pm-all="1">تحديد الكل</button><button class="btn ghost sm" type="button" data-pm-all="0">إلغاء الكل</button></div>' +
+    groups.map(function (g) {
+      return '<div class="pm-group"><label class="check pm-head"><input type="checkbox" data-pm-g="' + g.id + '"><span><b>' + esc(g.t) + '</b> <span class="small muted" data-pm-n="' + g.id + '"></span></span></label><div class="perm-grid">' +
+        g.items.map(function (it) {
+          var mine = can(it[0]);
+          return '<label class="check"' + (mine ? '' : ' title="الصلاحية دي مش معاك، فمتقدرش تديها أو تشيلها"') + '><input type="checkbox" data-pm="' + it[0] + '" data-pm-of="' + g.id + '"' + (sel.indexOf(it[0]) >= 0 ? ' checked' : '') + (mine ? '' : ' disabled') + '><span>' + esc(it[1]) + '</span></label>';
+        }).join('') + '</div></div>';
+    }).join('');
+}
+function permGridBind(root, groups) {
+  var sync = function () {
+    groups.forEach(function (g) {
+      var cbs = $all('[data-pm-of="' + g.id + '"]', root), on = cbs.filter(function (c) { return c.checked; }).length;
+      var h = $('[data-pm-g="' + g.id + '"]', root); h.checked = on === cbs.length; h.indeterminate = on > 0 && on < cbs.length;
+      $('[data-pm-n="' + g.id + '"]', root).textContent = '(' + on + ' من ' + cbs.length + ')';
+    });
+  };
+  $all('[data-pm]', root).forEach(function (c) { c.onchange = sync; });
+  $all('[data-pm-g]', root).forEach(function (h) { h.onchange = function () { $all('[data-pm-of="' + h.dataset.pmG + '"]', root).forEach(function (c) { if (!c.disabled) c.checked = h.checked; }); sync(); }; });
+  $all('[data-pm-all]', root).forEach(function (b) { b.onclick = function () { $all('[data-pm]', root).forEach(function (c) { if (!c.disabled) c.checked = b.dataset.pmAll === '1'; }); sync(); }; });
+  sync();
+  return {
+    get: function () { return $all('[data-pm]', root).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.pm; }); },
+    set: function (list) { $all('[data-pm]', root).forEach(function (c) { if (!c.disabled) c.checked = list.indexOf(c.dataset.pm) >= 0; }); sync(); }
+  };
+}
+function userForm(r, P, u) {
+  var isNew = !u;
+  u = u || { role: 'cashier', permissions: [], fine: [], active: true, branch_id: 'MAIN' };
+  var self = u.user_id && u.user_id === ME.user_id;
+  var showPerms = can('perms_manage') && !self && u.role !== 'owner';
+  var info = can('users_manage');
+  var others = r.users.filter(function (x) { return x.user_id !== u.user_id && x.role !== 'owner'; });
+  var body = modal(isNew ? 'موظف جديد' : (info ? 'تعديل موظف' : 'صلاحيات ' + esc(u.display_name)),
+    (info ? '<div class="row"><div><label>اسم الموظف *</label><input id="ufName" value="' + esc(u.display_name) + '"></div><div><label>الوظيفة</label><input id="ufJob" value="' + esc(u.job_title) + '"></div></div>' +
     '<div class="row"><div><label>اسم المستخدم (إنجليزي) *</label><input id="ufUser" value="' + esc(u.username) + '" style="direction:ltr"></div><div><label>الموبايل</label><input id="ufPhone" value="' + esc(u.phone) + '" style="direction:ltr"></div></div>' +
-    '<div class="row"><div><label>الدور</label><select id="ufRole">' + Object.keys(r.roles).map(function (k) { return '<option value="' + k + '"' + (k === u.role ? ' selected' : '') + '>' + { owner: 'المالك (كل الصلاحيات)', manager: 'مدير', cashier: 'كاشير', marketing: 'تسويق' }[k] + '</option>'; }).join('') + '</select></div>' +
+    '<div class="row"><div><label>الدور</label><select id="ufRole"' + (self ? ' disabled' : '') + '>' + Object.keys(r.roles).filter(function (k) { return k !== 'owner' || ME.role === 'owner'; }).map(function (k) { return '<option value="' + k + '"' + (k === u.role ? ' selected' : '') + '>' + { owner: 'المالك (كل الصلاحيات)', manager: 'مدير', cashier: 'كاشير', marketing: 'تسويق' }[k] + '</option>'; }).join('') + '</select></div>' +
     '<div><label>الفرع</label><select id="ufBranch">' + r.branches.map(function (b) { return '<option value="' + esc(b.branch_id) + '"' + (b.branch_id === u.branch_id ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></div></div>' +
-    '<label>الصلاحيات</label><div class="perm-grid">' + Object.keys(r.permissions).map(function (p) { return '<label class="check"><input type="checkbox" data-perm="' + p + '"' + (u.permissions.indexOf(p) >= 0 ? ' checked' : '') + '><span>' + esc(r.permissions[p]) + '</span></label>'; }).join('') + '</div>' +
-    '<label class="check"><input type="checkbox" id="ufActive"' + (u.active ? ' checked' : '') + '><span>الحساب نشط</span></label>' +
-    '<div id="ufErr"></div><button class="btn" id="ufSave" type="button">حفظ</button>');
-  $('#ufRole').onchange = function () { var pr = r.roles[$('#ufRole').value] || []; $all('[data-perm]').forEach(function (cb) { cb.checked = pr.indexOf(cb.dataset.perm) >= 0; }); };
+    '<label class="check"><input type="checkbox" id="ufActive"' + (u.active ? ' checked' : '') + '><span>الحساب نشط</span></label>' : '') +
+    (showPerms ? '<h3 style="margin:16px 0 4px">إدارة الصلاحيات (Permissions Management)</h3>' +
+      '<div class="row pm-quick"><div><label>تطبيق قالب وظيفة</label><select id="pmTpl"><option value="">— اختار —</option>' + P.templates.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label>نسخ صلاحيات موظف</label><select id="pmCopy"><option value="">— اختار —</option>' + others.map(function (x) { return '<option value="' + esc(x.user_id) + '">' + esc(x.display_name) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div id="pmGrid">' + permGridHtml(P.groups, u.role === 'owner' ? [] : u.fine) + '</div>' +
+      '<div class="row" style="align-items:flex-end;margin-top:6px"><div><label>حفظ الاختيار ده كقالب جديد (اختياري)</label><input id="pmTplName" placeholder="مثلاً: كاشير الفرع"></div><div style="flex:0 0 auto"><button class="btn ghost sm" id="pmTplSave" type="button">حفظ كقالب</button></div></div>'
+      : (self && !isNew ? '<p class="small muted" style="margin-top:10px">مينفعش تعدّل صلاحياتك بنفسك.</p>' : u.role === 'owner' ? '<p class="small muted" style="margin-top:10px">صاحب المحل معاه كل الصلاحيات دايماً.</p>' : '')) +
+    '<div id="ufErr"></div><button class="btn" id="ufSave" type="button" style="margin-top:10px">حفظ وتطبيق فوراً</button>', true);
+  var grid = showPerms ? permGridBind($('#pmGrid'), P.groups) : null;
+  if (showPerms) {
+    $('#pmTpl').onchange = function () { var t = P.templates.filter(function (x) { return x.id === $('#pmTpl').value; })[0]; if (t) { grid.set(t.perms); toast('تم تطبيق «' + t.name + '» — راجع واضغط حفظ'); } };
+    $('#pmCopy').onchange = function () { var x = others.filter(function (o) { return o.user_id === $('#pmCopy').value; })[0]; if (x) { grid.set(x.fine); toast('تم نسخ صلاحيات ' + x.display_name + ' — راجع واضغط حفظ'); } };
+    $('#pmTplSave').onclick = function () {
+      busy($('#pmTplSave'), true);
+      permsApi('saveTemplate', { name: $('#pmTplName').value, perms: grid.get() }).then(function (x) {
+        P.templates.push({ id: x.id, name: $('#pmTplName').value, perms: grid.get() }); toast('تم حفظ القالب ✓'); $('#pmTplName').value = '';
+      }).catch(function (e) { toast(e.message, true); }).then(function () { busy($('#pmTplSave'), false); });
+    };
+  }
   $('#ufSave').onclick = function () {
-    busy($('#ufSave'), true);
-    call('saveUser', { user_id: u.user_id, display_name: $('#ufName').value, job_title: $('#ufJob').value, username: $('#ufUser').value, phone: $('#ufPhone').value, role: $('#ufRole').value, branch_id: $('#ufBranch').value,
-      permissions: $all('[data-perm]').filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.dataset.perm; }), active: $('#ufActive').checked }, true)
-      .then(function (x) {
-        if (x.temp_password) body.innerHTML = '<div class="okmsg">تم إنشاء الحساب ✓</div><p>كلمة المرور المؤقتة (سيُطلب تغييرها عند أول دخول):</p><div class="quote" style="font-family:Inter;font-size:20px;text-align:center;direction:ltr" id="tmpPw">' + esc(x.temp_password) + '</div><p class="small muted">رابط الدخول هو نفس رابط لوحة الإدارة الحالي. أرسله للموظف بشكل خاص.</p>';
-        else { closeModal(); toast('تم الحفظ ✓'); }
-        go('users');
-      }).catch(function (e) { $('#ufErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; busy($('#ufSave'), false); });
+    busy($('#ufSave'), true); $('#ufErr').innerHTML = '';
+    var step1 = info ? call('saveUser', { user_id: u.user_id, display_name: $('#ufName').value, job_title: $('#ufJob').value, username: $('#ufUser').value, phone: $('#ufPhone').value, role: $('#ufRole').value, branch_id: $('#ufBranch').value,
+      permissions: u.permissions || [], active: $('#ufActive').checked }, true) : Promise.resolve({ user_id: u.user_id });
+    var tmp = '';
+    step1.then(function (x) {
+      tmp = x.temp_password || '';
+      var uid = x.user_id || u.user_id;
+      if (showPerms && uid && (!info || $('#ufRole').value !== 'owner')) return permsApi('saveUser', { user_id: uid, perms: grid.get() });
+    }).then(function () {
+      if (tmp) { body.innerHTML = '<div class="okmsg">تم إنشاء الحساب ✓</div><p>كلمة المرور المؤقتة (سيُطلب تغييرها عند أول دخول):</p><div class="quote" style="font-family:Inter;font-size:20px;text-align:center;direction:ltr" id="tmpPw">' + esc(tmp) + '</div><p class="small muted">رابط الدخول هو نفس رابط لوحة الإدارة الحالي. أرسله للموظف بشكل خاص.</p>'; }
+      else { closeModal(); toast('تم الحفظ والتطبيق فوراً ✓'); }
+      go('users');
+    }).catch(function (e) { $('#ufErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; busy($('#ufSave'), false); });
+  };
+}
+function templateForm(P, t) {
+  t = t || { name: '', perms: [] };
+  modal(t.id ? 'تعديل قالب' : 'قالب وظيفة جديد', '<label>اسم الوظيفة *</label><input id="tfName" value="' + esc(t.name) + '"><div id="tfGrid" style="margin-top:10px">' + permGridHtml(P.groups, t.perms) + '</div><div id="tfErr"></div><button class="btn" id="tfSave" type="button" style="margin-top:10px">حفظ القالب</button>', true);
+  var grid = permGridBind($('#tfGrid'), P.groups);
+  $('#tfSave').onclick = function () {
+    busy($('#tfSave'), true);
+    permsApi('saveTemplate', { id: t.id, name: $('#tfName').value, perms: grid.get() }).then(function () { closeModal(); toast('تم حفظ القالب ✓'); go('users'); })
+      .catch(function (e) { $('#tfErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; busy($('#tfSave'), false); });
   };
 }
 
@@ -1673,6 +1787,7 @@ function viewRequests(v) {
       }).join('') : '<div class="empty">لا توجد طلبات</div>';
     }).catch(function (e) { box.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
   };
+  if (!can('settings_edit')) { $('#rqText').disabled = true; $('#rqSend').classList.add('hidden'); }
   $('#rqSend').onclick = function () {
     var t = $('#rqText').value.trim(), btn = this;
     if (!t) return toast('اكتب الطلب الأول', true);
@@ -1706,10 +1821,10 @@ function viewQR(v) {
 boot();
 </script>
 
-<script src="shop-admin.js?v=3301f38caf"></script>
-<script src="reports-admin.js?v=cd513c2c1b"></script>
-<script src="rewards-admin.js?v=b34e3c6b35"></script>
+<script src="shop-admin.js?v=a6c337f898"></script>
+<script src="reports-admin.js?v=bc1ec89cf9"></script>
+<script src="rewards-admin.js?v=424c376eff"></script>
 <script src="returns-admin.js?v=9698811b8e"></script>
-<script src="geo.js?v=5ad9b6c532"></script>
+<script src="geo.js?v=561d26ffa1"></script>
 </body>
 </html>

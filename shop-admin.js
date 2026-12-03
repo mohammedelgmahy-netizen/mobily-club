@@ -113,6 +113,9 @@
   var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 
   var SD = { categories: [], products: [] }, TAB = 'products', F = { q: '', cat: '' };
+  // الصلاحيات التفصيلية (السيرفر بيرفض برضه لو حد طلب العملية مباشرة)
+  function C(p) { try { return can(p); } catch (e) { return false; } }
+  function lockAll(root, keep) { $all('input, select, textarea, button', root).forEach(function (x) { if (!keep || !x.matches(keep)) x.disabled = true; }); }
 
   function sh(action, payload) {
     return api('shopAdmin', SESSION, action, payload || {}).catch(function (e) {
@@ -158,8 +161,8 @@
   function drawProducts(el) {
     el.innerHTML = '<div class="row" style="flex-wrap:wrap;margin-bottom:10px"><input id="spQ" placeholder="🔍 بحث باسم المنتج أو الكود" value="' + esc(F.q) + '" style="flex:2;min-width:180px">' +
       '<select id="spCat" style="flex:1;min-width:140px"><option value="">كل الأقسام</option>' + SD.categories.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' +
-      '<button class="btn sm" id="spNew" type="button" style="flex:0 0 auto">+ منتج جديد</button></div><div id="spList" class="sp-list"></div>';
-    $('#spNew').onclick = function () { productForm(null); };
+      (C('products_add') ? '<button class="btn sm" id="spNew" type="button" style="flex:0 0 auto">+ منتج جديد</button>' : '') + '</div><div id="spList" class="sp-list"></div>';
+    if ($('#spNew')) $('#spNew').onclick = function () { productForm(null); };
     $('#spQ').oninput = function () { F.q = this.value; list(); };
     $('#spCat').onchange = function () { F.cat = this.value; list(); };
     list();
@@ -175,9 +178,9 @@
         '<div class="sp-info"><b>' + esc(p.name) + '</b><div class="m">' + (p.code ? '<span class="sp-code">' + esc(p.code) + '</span>' : '') + '<span>' + esc(catName(p.category_id)) + '</span><b style="display:inline;color:#0891B2">' + money(p.price) + '</b>' +
         (off ? '<s>' + money(p.old_price) + '</s><span class="badge red">-' + off + '%</span>' : '') + (p.hidden ? '<span class="badge gray">مخفي</span>' : '') + '</div>' +
         '<div class="m">' + invBadge(p.inv) + (p.inv ? ' <span>المتاح ' + p.inv.available + ' · الفعلي ' + p.inv.physical + ' · المحجوز ' + p.inv.reserved + '</span>' : '') + '</div>' +
-        '<div class="m" style="margin-top:6px"><label class="sp-tg"><input type="checkbox" data-av="' + esc(p.id) + '"' + (p.available ? ' checked' : '') + '>متوفر</label>' +
-        '<label class="sp-tg"><input type="checkbox" data-vis="' + esc(p.id) + '"' + (p.hidden ? '' : ' checked') + '>ظاهر للعملاء</label></div></div>' +
-        '<div class="sp-acts"><button class="btn sm sp-edit" type="button" data-ed="' + esc(p.id) + '">✏️ تعديل</button></div></div>';
+        '<div class="m" style="margin-top:6px"><label class="sp-tg"><input type="checkbox" data-av="' + esc(p.id) + '"' + (p.available ? ' checked' : '') + (C('products_edit') ? '' : ' disabled') + '>متوفر</label>' +
+        '<label class="sp-tg"><input type="checkbox" data-vis="' + esc(p.id) + '"' + (p.hidden ? '' : ' checked') + (C('products_edit') ? '' : ' disabled') + '>ظاهر للعملاء</label></div></div>' +
+        '<div class="sp-acts"><button class="btn sm sp-edit" type="button" data-ed="' + esc(p.id) + '">' + (C('products_edit') ? '✏️ تعديل' : '👁️ عرض') + '</button></div></div>';
     }).join('');
     $all('[data-open]', box).forEach(function (row) {
       row.onclick = function (e) { if (e.target.closest('label,input')) return; productForm(SD.products.filter(function (p) { return p.id === row.dataset.open; })[0]); };
@@ -221,7 +224,7 @@
       var p = x[0], r = x[1];
       return '<div class="sk-row"><div class="top" style="display:flex;justify-content:space-between;gap:8px"><span class="nm">' + esc(p.name) + (r.color ? ' · ' + esc(r.color) : '') + '</span><span class="sk-st ' + r.state + '">' + SK_AR[r.state] + '</span></div>' +
         '<div class="ns"><span>المتاح <b>' + r.available + '</b></span><span>الفعلي <b>' + r.physical + '</b></span><span>المحجوز <b>' + r.reserved + '</b></span><span>حد التنبيه ' + p.inv.low_stock + '</span>' + (p.code ? '<span class="sp-code">' + esc(p.code) + '</span>' : '') + '</div>' +
-        '<div class="bt"><button type="button" class="btn sm" data-sk="' + i + ':add">+ إضافة</button><button type="button" class="btn ghost sm" data-sk="' + i + ':remove">− خصم</button><button type="button" class="btn ghost sm" data-sk="' + i + ':set">= ضبط الرصيد</button><button type="button" class="btn ghost sm" data-sk="' + i + ':log">📜 السجل</button></div></div>';
+        '<div class="bt">' + (C('products_stock') ? '<button type="button" class="btn sm" data-sk="' + i + ':add">+ إضافة</button><button type="button" class="btn ghost sm" data-sk="' + i + ':remove">− خصم</button><button type="button" class="btn ghost sm" data-sk="' + i + ':set">= ضبط الرصيد</button>' : '') + '<button type="button" class="btn ghost sm" data-sk="' + i + ':log">📜 السجل</button></div></div>';
     }).join('');
     $all('[data-sk]', box).forEach(function (b) {
       b.onclick = function () { var a = b.dataset.sk.split(':'), x = rows[+a[0]]; if (a[1] === 'log') stockLog(x[0]); else stockForm(x[0], x[1], a[1]); };
@@ -366,6 +369,13 @@
     };
     $('#pfPct').value = pct(Number(p.price), Number(p.old_price)) || '';
     prev(); drawImgs(); drawSpecs(); drawColors();
+    var canSave = isNew ? C('products_add') : C('products_edit');
+    var codeOk = isNew ? C('products_code_new') : (p.code ? C('products_code_edit') : C(['products_code_new', 'products_code_edit']));
+    if (!canSave) { lockAll(body); $('#pfSave').classList.add('hidden'); }
+    if (!codeOk) $('#pfCode').disabled = true;
+    if (!C('products_price')) ['pfPrice', 'pfOld', 'pfPct', 'pfPd'].forEach(function (id) { $('#' + id).disabled = true; });
+    if (!isNew && !C('products_delete')) $('#pfDel').classList.add('hidden');
+    if (!isNew && !canSave && C('products_delete')) $('#pfDel').disabled = false;
     $('#pfCat').onchange = function () { var cur = flagVals('pf_'), c = SD.categories.filter(function (x) { return x.id === $('#pfCat').value; })[0]; $('#pfFlags').innerHTML = flagBox('pf_', cur, true, c); };
     $('#pfSpecAdd').onclick = function () { SP.push(['', '']); drawSpecs(); var a = $all('[data-sk]', body); a[a.length - 1].focus(); };
     $('#pfColAdd').onclick = function () { CO.push({ n: '', c: '#000000', im: [] }); drawColors(); var a = $all('[data-cn]', body); a[a.length - 1].focus(); };
@@ -380,7 +390,7 @@
       };
       Object.assign(payload, flagVals('pf_'));
       if (!String(payload.name).trim()) { $('#pfErr').innerHTML = '<div class="err">اكتب اسم المنتج</div>'; return; }
-      if (!$('#pfPrice').value.trim() || isNaN(payload.price)) { $('#pfErr').innerHTML = '<div class="err">اكتب سعر البيع</div>'; return; }
+      if (!$('#pfPrice').disabled && (!$('#pfPrice').value.trim() || isNaN(payload.price))) { $('#pfErr').innerHTML = '<div class="err">اكتب سعر البيع</div>'; return; }
       busy(btn, true);
       sh('saveProduct', payload).then(function () { closeModal(); toast('تم حفظ المنتج ✓'); return reload(); })
         .catch(function (e) { $('#pfErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }).then(function () { busy(btn, false); });
@@ -405,6 +415,7 @@
           '<label class="sp-tg"><input type="checkbox" data-ch="' + i + '"' + (c.hidden ? '' : ' checked') + '>ظاهر</label>' +
           '<button class="btn ghost sm" type="button" data-ce="' + i + '">تعديل</button></div>';
       }).join('') + '</div>' : '<div class="empty">مفيش أقسام. اضغط «+ قسم جديد».</div>');
+    if (!C('products_categories')) { lockAll(el); var sn = $('#scNew'); if (sn) sn.classList.add('hidden'); $all('[data-ce]', el).forEach(function (b) { b.classList.add('hidden'); }); return; }
     $('#scNew').onclick = function () { catForm(null); };
     function order(ids) {
       sh('orderCategories', { ids: ids }).then(function () { return reload(); }).catch(function (e) { toast(e.message, true); });
@@ -504,7 +515,7 @@
   }
   function drawOrders(v) {
     var cnt = {}; ORD.forEach(function (o) { cnt[o.status] = (cnt[o.status] || 0) + 1; });
-    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">📦 طلبات المنتجات</h2><button class="btn ghost sm" type="button" id="soSet">⚙️ التوصيل</button><button class="btn ghost sm" type="button" id="soRef">⟳ تحديث</button></div>' +
+    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">📦 طلبات المنتجات</h2>' + (C('settings_edit') ? '<button class="btn ghost sm" type="button" id="soSet">⚙️ التوصيل</button>' : '') + '<button class="btn ghost sm" type="button" id="soRef">⟳ تحديث</button></div>' +
       '<div class="so-st" id="soSt"><button type="button" data-st=""' + (OF.st ? '' : ' class="on"') + '>الكل (' + ORD.length + ')</button>' +
       ST_ORDER.map(function (s) { return '<button type="button" data-st="' + s + '"' + (OF.st === s ? ' class="on"' : '') + '>' + ST_AR[s] + ' (' + (cnt[s] || 0) + ')</button>'; }).join('') + '</div>' +
       '<div class="so-filters"><input id="soQ" placeholder="🔍 رقم الطلب أو اسم العميل أو الموبايل" value="' + esc(OF.q) + '" style="flex-basis:100%">' +
@@ -512,7 +523,7 @@
       '<div class="so-sum" id="soSum"></div><div id="soList" class="sp-list"></div></div>';
     v.insertAdjacentHTML('afterbegin', '<div class="card" id="soDash"><div class="empty" style="padding:8px"><span class="spinner"></span></div></div>');
     drawDash($('#soDash'));
-    $('#soSet').onclick = deliverySettings;
+    if ($('#soSet')) $('#soSet').onclick = deliverySettings;
     $('#soRef').onclick = function () { loading($('#soList')); reloadOrders(); };
     $all('#soSt button', v).forEach(function (b) { b.onclick = function () { OF.st = b.dataset.st; drawOrders(v); }; });
     $('#soQ').oninput = function () { OF.q = this.value; listOrders(); };
@@ -590,6 +601,9 @@
       '<h3 style="margin:16px 0 4px">سجل الطلب</h3><ul class="so-hist">' + ((o.log && o.log.length) ? o.log.map(function (h) {
         return '<li>' + (h.correction ? '🛠️ تصحيح: ' : '') + (h.from ? esc(ST_AR[h.from] || h.from) + ' ← ' : '') + '<b>' + esc(ST_AR[h.s] || h.s) + '</b> <small>' + esc(odt(h.at)) + ' · ' + esc(h.role === 'customer' ? 'العميل' + (h.by ? ' (' + h.by + ')' : '') : h.by || 'النظام') + (h.reason ? ' · السبب: ' + esc(h.reason) : '') + '</small></li>';
       }).join('') : (o.history || []).map(function (h) { return '<li>' + esc(ST_AR[h.s] || h.s) + ' <small>' + esc(odt(h.at)) + (h.by && h.by !== 'customer' ? ' · ' + esc(h.by) : h.by === 'customer' ? ' · العميل' : '') + '</small></li>'; }).join('')) + '</ul>', true);
+    if (!C('orders_edit')) { $('#soNotes', body).disabled = true; $('#soNotesOk', body).classList.add('hidden'); }
+    $all('.so-sts [data-s]', body).forEach(function (b) { if (!C(b.dataset.s === 'rejected' || b.dataset.s === 'cancelled' ? 'orders_cancel' : 'orders_status')) b.classList.add('hidden'); });
+    if (!C('orders_status') && $('#soInvRetry', body)) $('#soInvRetry', body).classList.add('hidden');
     var rb = $('#soInvRetry', body); if (rb) rb.onclick = function () {
       var btn = this; busy(btn, true);
       sh('retryInvoice', { id: o.id }).then(function (r) { toast('تم تسجيل الفاتورة ' + r.invoice_no + ' ✓ (' + r.points + ' نقطة)'); return reloadOrders(o.id); })
@@ -665,10 +679,10 @@
   };
   function reloadPromos() { return sh('promos').then(function (r) { PM = r; var v = $('#viewIn'); if (v && CUR === 'promos') drawPromos(v); }); }
   function drawPromos(v) {
-    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">🏷️ أكواد الخصم</h2><button class="btn sm" type="button" id="pmNew">+ كود جديد</button></div>' +
+    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">🏷️ أكواد الخصم</h2>' + (C('offers_add') && C('offers_discount') ? '<button class="btn sm" type="button" id="pmNew">+ كود جديد</button>' : '') + '</div>' +
       '<p class="small muted" style="margin-top:0">أكواد خصم للشراء أونلاين من «تصفح منتجاتنا». العميل بيكتب الكود في السلة أو في إتمام الشراء.</p>' +
       '<input id="pmQ" placeholder="🔍 ابحث بالكود" value="' + esc(PMF.q) + '" style="margin-bottom:10px"><div id="pmList" class="sp-list"></div></div>';
-    $('#pmNew').onclick = function () { promoForm(null); };
+    if ($('#pmNew')) $('#pmNew').onclick = function () { promoForm(null); };
     $('#pmQ').oninput = function () { PMF.q = this.value; listPromos(); };
     listPromos();
   }
@@ -683,9 +697,9 @@
         '<div class="ln mu">استُخدم ' + p.uses + (p.max_uses > 0 ? ' من ' + p.max_uses : '') + ' مرة · إجمالي الخصومات ' + money(p.total_discount) +
         (p.starts_on || p.ends_on ? ' · ' + (p.starts_on ? 'من ' + p.starts_on + ' ' : '') + (p.ends_on ? 'لحد ' + p.ends_on : '') : '') + '</div>' +
         (p.customer_id ? '<div class="ln mu">🎂 كود عيد ميلاد خاص بالعميل ' + esc(p.customer_name || p.customer_id) + '</div>' : '') +
-        '<div class="ln" style="margin-top:8px;display:flex;gap:8px;align-items:center">' + (p.active ? '<button type="button" class="btn sm ghost" data-act="' + esc(p.id) + '" data-on="0" style="color:#DC2626">⏸ إيقاف (Deactivate)</button>'
+        '<div class="ln" style="margin-top:8px;display:flex;gap:8px;align-items:center">' + (!C('offers_toggle') ? '' : p.active ? '<button type="button" class="btn sm ghost" data-act="' + esc(p.id) + '" data-on="0" style="color:#DC2626">⏸ إيقاف (Deactivate)</button>'
           : '<button type="button" class="btn sm" data-act="' + esc(p.id) + '" data-on="1" style="background:#16A34A">▶ تفعيل (Activate)</button>') +
-        '<span style="flex:1"></span><button type="button" class="btn sm sp-edit">✏️ تعديل</button></div></div>';
+        '<span style="flex:1"></span><button type="button" class="btn sm sp-edit">' + (C('offers_edit') ? '✏️ تعديل' : '👁️ عرض') + '</button></div></div>';
     }).join('');
     $all('[data-pm]', box).forEach(function (el) {
       el.onclick = function (e) { if (e.target.closest('label,input,button[data-act]')) return; promoForm(PM.filter(function (p) { return p.id === el.dataset.pm; })[0]); };
@@ -725,6 +739,9 @@
       '<div id="pmErr"></div><div style="height:12px"></div><button type="button" class="btn" id="pmSave">حفظ</button>', true);
     function kind() { $('#pmMaxW').style.visibility = $('#pmKind').value === 'percent' ? '' : 'hidden'; }
     kind(); $('#pmKind').onchange = kind;
+    if (!(isNew ? C('offers_add') : C('offers_edit'))) { lockAll(body); $('#pmSave').classList.add('hidden'); }
+    if (!C('offers_discount')) ['pmKind', 'pmVal', 'pmMax'].forEach(function (id) { $('#' + id).disabled = true; });
+    if (!C('offers_toggle')) $('#pmAct').disabled = true;
     $('#pmScope').onchange = function () { $('#pmScopeBox').classList.toggle('hidden', this.value !== 'some'); };
     $('#pmPQ').oninput = function () { var q = this.value.trim().toLowerCase(); $all('#pmProds [data-pn]', body).forEach(function (l) { l.style.display = !q || l.dataset.pn.indexOf(q) >= 0 ? '' : 'none'; }); };
     $('#pmSave').onclick = function () {
@@ -744,7 +761,7 @@
 
   /* ---------------- الإشعارات داخل لوحة الإدارة (جرس + عداد الطلبات) ---------------- */
   var NL = [], NMAX = -1, PT = null;
-  function canShop() { try { return can('settings'); } catch (e) { return false; } }
+  function canShop() { return C('orders_view'); }
   function bell() {
     var who = document.querySelector('#appView .topbar .who'); if (!who) return null;
     var b = $('#nbBtn');
@@ -819,7 +836,7 @@
   function fmtD(k) { if (!k) return ''; var x = new Date(k + 'T12:00:00'); return isNaN(x) ? k : x.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }); }
   function fmtMD(k) { if (!k) return ''; var x = new Date(k + 'T12:00:00'); return isNaN(x) ? k : x.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', day: 'numeric' }); }
   function bdOfferCard(box) {
-    if (!canShop()) { box.remove(); return; }
+    if (!C('offers_view')) { box.remove(); return; }
     Promise.all([sh('birthdayOffer'), SD.products.length || SD.categories.length ? Promise.resolve(null) : sh('list')]).then(function (r) {
       var o = r[0]; if (r[1]) SD = fixSD(r[1]);
       var PIDS = (o.product_ids || []).slice(), CIDS = (o.category_ids || []).slice(), scoped = PIDS.length || CIDS.length;
@@ -865,6 +882,8 @@
       sync(); $('#bdType').onchange = sync; $('#bdTarget').onchange = sync; $('#bdKind').onchange = sync;
       $('#bdScope').onchange = function () { $('#bdScopeBox').classList.toggle('hidden', this.value !== 'some'); };
       var tog = $('#bdOn') || $('#bdOff');
+      if (!C('offers_toggle')) tog.classList.add('hidden');
+      if (!(C('offers_edit') && C('offers_discount'))) { lockAll($('#bdForm'), 'summary *'); $('#bdSave').classList.add('hidden'); }
       tog.onclick = function () {
         var on = !!$('#bdOn'); busy(tog, true); $('#bdErr').innerHTML = '';
         sh('setBirthdayOffer', { enabled: on }).then(function () { toast(on ? 'عرض عيد الميلاد اتفعّل ✓' : 'عرض عيد الميلاد اتوقف، والخصم اتلغى فوراً'); go('birthdays'); })

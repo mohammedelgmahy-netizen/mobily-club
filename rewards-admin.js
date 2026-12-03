@@ -22,13 +22,19 @@
         '<div class="tblwrap"><table class="tbl" id="rcTbl">' +
         '<tr><th>أيقونة</th><th>اسم المكافأة</th><th>نقاط</th><th>تفاصيل</th><th>مفعلة</th><th></th></tr>' +
         rows.map(row).join('') + '</table></div>' +
-        '<div class="toolbar" style="margin-top:10px"><button class="btn sm" type="button" id="rcAdd">+ مكافأة جديدة</button></div></div>' +
-        '<div class="card" style="margin-top:12px"><h2 style="margin-top:0">تسليم مكافأة لعميل</h2>' +
+        (can('offers_add') ? '<div class="toolbar" style="margin-top:10px"><button class="btn sm" type="button" id="rcAdd">+ مكافأة جديدة</button></div>' : '') + '</div>' +
+        (can('points_deduct') ? '<div class="card" style="margin-top:12px"><h2 style="margin-top:0">تسليم مكافأة لعميل</h2>' +
         '<p class="small muted">النقاط بتتخصم من محفظة العميل وبتتسجل في سجل النقاط باسم المكافأة.</p>' +
         '<div class="row"><input id="rcQ" placeholder="اسم العميل أو رقم موبايله"><button class="btn ghost sm" type="button" id="rcFind">بحث</button></div>' +
-        '<div id="rcRes" style="margin-top:10px"></div></div>';
+        '<div id="rcRes" style="margin-top:10px"></div></div>' : '');
 
       function bind() {
+        // صلاحيات: التعديل / الإضافة / التفعيل والإيقاف
+        $all('#rcTbl tr[data-r]', v).forEach(function (tr) {
+          var mine = tr.getAttribute('data-r') ? can('offers_edit') : can('offers_add');
+          $all('input', tr).forEach(function (x) { if (!mine || (x.getAttribute('data-f') === 'active' && !can('offers_toggle'))) x.disabled = true; });
+          if (!mine) $('[data-save]', tr).classList.add('hidden');
+        });
         $all('[data-save]', v).forEach(function (b) {
           b.onclick = function () {
             var tr = b.parentNode.parentNode, g = function (f) { return $('[data-f="' + f + '"]', tr); };
@@ -44,7 +50,7 @@
       }
       bind();
 
-      $('#rcAdd').onclick = function () {
+      if ($('#rcAdd')) $('#rcAdd').onclick = function () {
         var t = document.createElement('table');
         t.innerHTML = row({ reward_id: '', title: '', points_cost: 10, description: '', icon: '🎁', active: true });
         var tr = t.querySelector('tr');
@@ -77,8 +83,10 @@
           });
         }).catch(function (e) { $('#rcRes').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
       }
-      $('#rcFind').onclick = find;
-      $('#rcQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') find(); });
+      if ($('#rcFind')) {
+        $('#rcFind').onclick = find;
+        $('#rcQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') find(); });
+      }
     }).catch(function (e) { v.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
   };
 })();
