@@ -937,7 +937,7 @@ export async function handleShop(body, ctx) {
     const user = await ctx.verifyAdmin(token);
     if (!user.ok) return { result: user.res };
     if (REPORT_ACTIONS.indexOf(action) >= 0) { if ((user.permissions || []).indexOf('dashboard') < 0) return bad('ليس لديك صلاحية: التقارير'); return ok(await reportsAdmin(sql, user, action, p)); }
-    if (OWNER_DATA_ACTIONS.indexOf(action) >= 0) { if (user.role !== 'owner') return bad('تصدير البيانات والنسخ الاحتياطي لصاحب المحل بس'); return ok(await ownerData(sql, user, action, p)); }
+    if (OWNER_DATA_ACTIONS.indexOf(action) >= 0) { if (user.role !== 'owner' && (user.fine || []).indexOf(OWNER_DATA_PERM[action]) < 0) return bad('ليس لديك صلاحية لتصدير البيانات أو النسخ الاحتياطي أو المسح'); return ok(await ownerData(sql, user, action, p)); }
     if ((user.permissions || []).indexOf('settings') < 0) return bad('ليس لديك صلاحية: إدارة المنتجات');
     const uid = user.user_id || '';
     const since = async () => { const [u] = await sql.unsafe('select created_at from mobily.mc_adminusers where user_id = $1', [uid]); return u && u.created_at ? new Date(u.created_at).toISOString() : '-infinity'; };
@@ -1321,6 +1321,8 @@ export { STOCK_AR };
 // REPORT_ACTIONS: لصلاحية «لوحة المؤشرات». OWNER_DATA_ACTIONS: لصاحب المحل بس.
 export const REPORT_ACTIONS = ['salesItems', 'dashShop'];
 export const OWNER_DATA_ACTIONS = ['exportData', 'backupInfo', 'backupCreate', 'backupRestore', 'wipeData'];
+// صلاحية الموظف اللي المالك يقدر يديهاله لكل عملية (perms.js)
+const OWNER_DATA_PERM = { exportData: 'data_export', backupInfo: 'backup', backupCreate: 'backup', backupRestore: 'backup', wipeData: 'data_wipe' };
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TZ = 'Africa/Cairo';
 const OPEN_ST = ['pending', 'approved', 'preparing', 'ready', 'shipped'];
