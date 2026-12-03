@@ -6,11 +6,12 @@ import postgres from 'npm:postgres@3.4.5';
 import * as crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@41449e92b03c7b03832a69c42b9a22eed15e4f0e/server/bundle.js';
-import { handleShop, periodic, afterCore } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@4dc8e29e70cbd1a5ba80e21af3ce197ecab5092f/server/shop.js';
+import { handleShop, periodic, afterCore } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@ac28dc0bfaf7b15a2a3409e918630f598bc5e72c/server/shop.js';
 import { handleRequests } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@3622f5e990a5fe07c9c0752442b857a1e6e9de8f/server/requests.js';
 import { handleGeo } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@00cf9b129103d01d6d69583be7a0caa4123952d7/server/geo.js';
 import { handleRewards } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@9ff3a3eb4b27dc4286b9b79c61e812d665207365/server/rewards.js';
 import { handleReturns } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@41449e92b03c7b03832a69c42b9a22eed15e4f0e/server/returns.js';
+import { GROUPS, ALL, required, missing, finePerms, handlePerms, shouldLog, auditOp, audit } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@ac28dc0bfaf7b15a2a3409e918630f598bc5e72c/server/perms.js';
 import { handleSaas, findTenant, subState, activeTenants } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/mobily-club@4a0d180b09b5911c5f7d577e60672897cea021f7/server/saas.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 2, idle_timeout: 60 });
@@ -89,7 +90,17 @@ function verifyAdminIn(schema: string) {
     const res = out && out.result;
     if (!res || !res.ok) return { ok: false, res: res || { ok: false, error: 'حدث خطأ في الخادم، حاول مرة أخرى' } };
     const u = res.data.user;
-    return { ok: true, permissions: u.permissions, name: u.display_name || u.username || '', user_id: u.user_id || '', role: u.role || '' };
+    return { ok: true, permissions: u.permissions, name: u.display_name || u.username || '', username: u.username || '', user_id: u.user_id || '', role: u.role || '' };
+  };
+}
+
+// التحقق مرة واحدة في الطلب + الصلاحيات التفصيلية (perms.js)
+function verifyOnce(schema: string, tsql: any) {
+  const memo: Record<string, Promise<any>> = {};
+  return (token: string) => {
+    const k = String(token || '');
+    if (!memo[k]) memo[k] = verifyAdminIn(schema)(k).then(async (u: any) => (u.ok ? Object.assign(u, { fine: await finePerms(tsql, u) }) : u));
+    return memo[k];
   };
 }
 
@@ -101,7 +112,7 @@ async function verifyOwner(token: string) {
   return me;
 }
 
-const ADMIN_FNS = ['adminApi', 'shopAdmin', 'geoAdmin', 'requests', 'rewardsAdmin', 'returnsAdmin'];
+const ADMIN_FNS = ['adminApi', 'shopAdmin', 'geoAdmin', 'requests', 'rewardsAdmin', 'returnsAdmin', 'permsAdmin'];
 // لما يبقى اشتراك المحل منتهي: الإدارة بتقف، وكمان أي عملية بتضيف بيانات أو نقاط.
 // القراءة للعميل (الكارت، الرصيد، الطلبات القديمة) بتفضل شغالة، وولا بيان بيتمسح.
 const PUBLIC_WRITE = ['register'];
@@ -165,18 +176,71 @@ Deno.serve(async (req: Request) => {
     const core = coreFor(schema);
     // الرد بيخرج ومعاه كود المحل في روابط الكروت
     const reply = (o: unknown) => json(tenant.code === 'mobily' ? o : withShop(o, tenant.code));
+    const verifyAdmin = verifyOnce(schema, tsql);
+
+    // ---------- الصلاحيات: كل عملية إدارة بتتفحص هنا قبل ما توصل لأي كود ----------
+    let admin: any = null;
+    const args = Array.isArray(body?.args) ? body.args : [];
+    const action = String(args[1] || '');
+    const payload = args[2] && typeof args[2] === 'object' ? args[2] : {};
+    if (ADMIN_FNS.indexOf(fn) >= 0 && !(fn === 'adminApi' && action === 'login')) {
+      admin = await verifyAdmin(args[0]);
+      if (!admin.ok) return reply({ result: admin.res });
+      const selfOnly = fn === 'adminApi' && ['me', 'logout', 'changePassword'].includes(action);
+      if (admin.role !== 'owner' && !selfOnly) {
+        const need = await required(fn, action, payload, tsql);
+        const miss = need === null ? 'صاحب المحل بس' : missing(need, admin.fine);
+        if (miss) {
+          await audit(tsql, admin, 'denied', fn, action, { name: admin.name, fn, action, need: miss });
+          return reply({ result: { ok: false, error: 'ليس لديك صلاحية: ' + miss, code: 'FORBIDDEN' } });
+        }
+      }
+      // تعديل حساب: الموظف مايقدرش يغيّر صلاحياته أو دوره بنفسه، والصلاحيات بتتحفظ من شاشة إدارة الصلاحيات بس
+      if (fn === 'adminApi' && action === 'saveUser' && admin.role !== 'owner') {
+        const uid = String(payload.user_id || '');
+        if (uid) {
+          const [t] = await tsql.unsafe('select role, permissions from mobily.mc_adminusers where user_id = $1', [uid]);
+          if (t) {
+            payload.permissions = String(t.permissions || '').split(',').map((x: string) => x.trim()).filter(Boolean);
+            if (uid === admin.user_id || payload.role === 'owner') payload.role = t.role;
+          }
+        } else payload.permissions = [];
+        if (payload.role === 'owner') payload.role = 'cashier';
+      }
+    }
+    if (fn === 'permsAdmin') {
+      const out = await handlePerms(body, { sql: tsql, user: admin });
+      if ((out as any)?.result?.ok && shouldLog(fn, action)) await auditOp(tsql, admin, fn, action, payload, { perms: payload.perms });
+      return reply(out);
+    }
+    const logAfter = async (out: any) => {
+      if (admin && out?.result?.ok && shouldLog(fn, action)) await auditOp(tsql, admin, fn, action, payload);
+      return out;
+    };
 
     if (fn === 'shop' || fn === 'shopAdmin') {
-      return reply(await handleShop(body, {
-        sql: tsql, verifyAdmin: verifyAdminIn(schema), core,
+      return reply(await logAfter(await handleShop(body, {
+        sql: tsql, verifyAdmin, core,
         upload: (d: string) => storeImage(d, 'mc-products', 'product', 'تعذر رفع الصورة، حاول مرة أخرى'),
-      }));
+      })));
     }
-    if (fn === 'rewards' || fn === 'rewardsAdmin') return reply(await handleRewards(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema), core }));
-    if (fn === 'returnsAdmin') return reply(await handleReturns(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema), core }));
-    if (fn === 'requests') return reply(await handleRequests(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema) }));
-    if (fn === 'geo' || fn === 'geoAdmin') return reply(await handleGeo(body, { sql: tsql, verifyAdmin: verifyAdminIn(schema) }));
+    if (fn === 'rewards' || fn === 'rewardsAdmin') return reply(await logAfter(await handleRewards(body, { sql: tsql, verifyAdmin, core })));
+    if (fn === 'returnsAdmin') return reply(await logAfter(await handleReturns(body, { sql: tsql, verifyAdmin, core })));
+    if (fn === 'requests') return reply(await logAfter(await handleRequests(body, { sql: tsql, verifyAdmin })));
+    if (fn === 'geo' || fn === 'geoAdmin') return reply(await logAfter(await handleGeo(body, { sql: tsql, verifyAdmin })));
     const out = await core(body);
+    if (fn === 'adminApi' && admin && (out as any)?.result?.ok) {
+      const d: any = (out as any).result.data;
+      // الصفحة بتعرض الشاشات والأزرار حسب الصلاحيات التفصيلية
+      if (action === 'me' && d && d.user) { d.user.fine = admin.fine; d.perm_groups = GROUPS; }
+      // رابط كارت العميل بصلاحية «إصدار كارت عميل» بس
+      if (action === 'getCustomer' && d && admin.fine.indexOf('customers_card') < 0) { delete d.card_url; delete d.wa_card_link; }
+      // تقرير الملخص: جزء الموظفين بصلاحيته، وباقي الملخص بصلاحية تقارير المبيعات
+      if (action === 'reports' && !payload.kind && d && admin.role !== 'owner') {
+        if (admin.fine.indexOf('reports_employees') < 0) d.by_employee = [];
+        if (admin.fine.indexOf('reports_sales') < 0) (out as any).result.data = { from: d.from, to: d.to, by_employee: d.by_employee, only_employees: true };
+      }
+    }
     await afterCore(body, out, tsql); // عميل جديد ← نقاط الترحيب فوراً
     // اللون الأساسي للمحل (إعداد زيادة مش موجود في بيانات الصفحة الأساسية)
     if (fn === 'page' && (out as any)?.result?.boot?.settings) {
